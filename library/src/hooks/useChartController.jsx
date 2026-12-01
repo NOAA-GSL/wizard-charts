@@ -1,8 +1,12 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { AXIS_KEYS } from '../utilities/constants';
 
 // Shared symbol used as the non-public bridge between the consumer-facing
-// controller object and ChartContainer's internal zoom API binding.
+// controller object and chart layers.
 const CONTROLLER_INTERNAL = Symbol.for('wizard-charts.controller.internal');
+const emptyLineMarkers = Object.freeze({});
+const getEmptyLineMarkers = () => emptyLineMarkers;
+const subscribeToEmptyLineMarkers = () => () => {};
 
 export const defaultZoomState = Object.freeze({
   domain: { x: null, x2: null },
@@ -35,7 +39,9 @@ function cloneDomain(domain) {
 function createChartControllerStore() {
   const listeners = new Set();
   const readoutListeners = new Set();
+  const lineMarkerListeners = new Set();
   let readoutState = null;
+  let lineMarkers = emptyLineMarkers;
   let api = noopApi;
   let onZoomStateChange = null;
   let zoomState = defaultZoomState;
@@ -65,12 +71,32 @@ function createChartControllerStore() {
     listeners.forEach((listener) => listener());
   };
 
+  const setLineMarkers = (axisKey, markers) => {
+    if (!AXIS_KEYS.includes(axisKey)) {
+      throw new RangeError(
+        `[wizard-charts] Unsupported line marker axis "${String(axisKey)}". Expected one of: ${AXIS_KEYS.join(', ')}.`,
+      );
+    }
+    if (!Array.isArray(markers)) {
+      throw new TypeError('[wizard-charts] Line markers must be an array.');
+    }
+    if (markers.length === 0 && !lineMarkers[axisKey]) return;
+
+    lineMarkers = {
+      ...lineMarkers,
+      [axisKey]: markers.length > 0 ? markers.slice() : undefined,
+    };
+    lineMarkerListeners.forEach((listener) => listener());
+  };
+
   const controller = {
     resetZoom: () => api.resetZoom(),
     setZoomWindow: (params) => api.setZoomWindow(params),
     setZoomCenter: (center) => api.setZoomCenter(center),
     setZoomStart: (start) => api.setZoomStart(start),
     setZoomEnd: (end) => api.setZoomEnd(end),
+    setLineMarkers,
+    clearLineMarkers: (axisKey) => setLineMarkers(axisKey, []),
     getZoomState: () => zoomState,
     getReadoutState: () => readoutState,
     subscribeReadout: (listener) => {
@@ -101,6 +127,11 @@ function createChartControllerStore() {
         readoutState = nextState;
         readoutListeners.forEach((listener) => listener());
       },
+      getLineMarkers: () => lineMarkers,
+      subscribeLineMarkers: (listener) => {
+        lineMarkerListeners.add(listener);
+        return () => lineMarkerListeners.delete(listener);
+      },
     },
   });
 
@@ -109,6 +140,15 @@ function createChartControllerStore() {
 
 export function getChartControllerInternal(controller) {
   return controller?.[CONTROLLER_INTERNAL] || null;
+}
+
+export function useChartLineMarkers(controller) {
+  const internal = getChartControllerInternal(controller);
+  return useSyncExternalStore(
+    internal?.subscribeLineMarkers || subscribeToEmptyLineMarkers,
+    internal?.getLineMarkers || getEmptyLineMarkers,
+    getEmptyLineMarkers,
+  );
 }
 
 export function useChartZoomState(controller) {

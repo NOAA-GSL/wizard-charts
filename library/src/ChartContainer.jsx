@@ -18,6 +18,7 @@ import ErrorBoundary from './ErrorBoundary';
 import { pointer } from 'd3';
 import HoverReadoutLayer from './readout/HoverReadoutLayer';
 import { useChartZoom } from './hooks/useChartZoom';
+import { AXIS_KEYS } from './utilities/constants';
 import { defaultOptions } from './utilities/defaultOptions';
 import { axisHasMappedSeries, mergeDeep } from './utilities/dataUtilities';
 import XAxis from './axisComponents/XAxis';
@@ -33,7 +34,7 @@ import Matrix from './plotComponents/Matrix';
 import Heatmap from './plotComponents/Heatmap';
 import ContourGrid from './plotComponents/ContourGrid';
 import WindBarbs from './plotComponents/WindBarbs';
-import LineMarker from './plotComponents/LineMarker';
+import LineMarker, { ControllerLineMarkers } from './plotComponents/LineMarker';
 import TextPlot from './plotComponents/TextPlot';
 
 const SIZE_EPSILON = 0.25;
@@ -527,9 +528,6 @@ function ChartContainer({
 
   const axes = mergedOptions.axes || {};
   const series = mergedOptions.series || [];
-  const hasAxisLineMarkers = (axisOptions) =>
-    Array.isArray(axisOptions?.lineMarkers) &&
-    axisOptions.lineMarkers.length > 0;
 
   // Phase 1: render only an SVG shell so we can measure content-box size first.
   const svgNode = (
@@ -564,18 +562,13 @@ function ChartContainer({
           )}
           <PlotAreaClipGroup chartId={chartId} isZoomed={isZoomed}>
             {seriesNodes}
-            {axes.x && hasAxisLineMarkers(axes.x) && (
-              <LineMarker options={axes.x} axisKey="x" />
-            )}
-            {axes.x2 && hasAxisLineMarkers(axes.x2) && (
-              <LineMarker options={axes.x2} axisKey="x2" />
-            )}
-            {axes.y && hasAxisLineMarkers(axes.y) && (
-              <LineMarker options={axes.y} axisKey="y" />
-            )}
-            {axes.y2 && hasAxisLineMarkers(axes.y2) && (
-              <LineMarker options={axes.y2} axisKey="y2" />
-            )}
+            {AXIS_KEYS.map((axisKey) => {
+              const markers = axes[axisKey]?.lineMarkers;
+              return Array.isArray(markers) && markers.length > 0 ? (
+                <LineMarker key={axisKey} axisKey={axisKey} markers={markers} />
+              ) : null;
+            })}
+            {controller && <ControllerLineMarkers controller={controller} />}
             <TextPlot />
             {dragSelectionRect && (
               <rect

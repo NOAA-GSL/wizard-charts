@@ -2,6 +2,12 @@
 
 All notable user-facing changes to this package are documented in this file.
 
+## 1.3.2
+
+### Added
+
+- `useChartController` can set or clear visual-only line markers on any axis without updating chart options or rerendering the series. The CDF demo uses a forecast time selector to move a marker on a companion time-series chart.
+
 ## 1.3.1
 
 ### Added
