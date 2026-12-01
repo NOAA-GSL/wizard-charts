@@ -5,9 +5,20 @@ import { ChartContainer } from '@noaa-gsl/wizard-charts';
 import tempData from '../data/tempData';
 import Cdf from './Cdf';
 
-vi.mock('@noaa-gsl/wizard-charts', () => ({
-  ChartContainer: vi.fn(() => null),
-}));
+const setLineMarkers = vi.hoisted(() => vi.fn());
+vi.mock('@noaa-gsl/wizard-charts', () => {
+  const controller = { setLineMarkers };
+  return {
+    ChartContainer: vi.fn(() => null),
+    useChartController: () => ({ controller }),
+    utcTimeFormatter: () => () => '',
+  };
+});
+
+const getChartProps = (className) =>
+  ChartContainer.mock.calls.findLast(
+    ([props]) => props.className === className,
+  )[0];
 
 let container;
 let root;
@@ -37,7 +48,7 @@ describe('CDF demo', () => {
         selector.dispatchEvent(new Event('change', { bubbles: true }));
       });
 
-      const { data, options } = ChartContainer.mock.lastCall[0];
+      const { data, options } = getChartProps('cdf-chart');
       const variableName = 'precipitation_accumulation_6_hour_percentiles';
       const amounts = tempData.data_vars[variableName].data[forecastIndex];
       const percentiles = tempData.coords[`percentile_${variableName}`].data;
@@ -73,7 +84,7 @@ describe('CDF demo', () => {
   });
 
   test('switches between snapped and pointer-following readouts without changing data', () => {
-    const originalData = ChartContainer.mock.lastCall[0].data;
+    const originalData = getChartProps('cdf-chart').data;
     const selector = container.querySelector('#cdf-snap-to');
     for (const mode of [
       'none',
@@ -85,9 +96,31 @@ describe('CDF demo', () => {
         selector.value = mode;
         selector.dispatchEvent(new Event('change', { bubbles: true }));
       });
-      const { data, options } = ChartContainer.mock.lastCall[0];
+      const { data, options } = getChartProps('cdf-chart');
       expect(options.readout.snapTo).toBe(mode);
       expect(data).toBe(originalData);
     }
+  });
+
+  test('changes the UTC marker without rerendering the time-series chart', () => {
+    expect(setLineMarkers).toHaveBeenLastCalledWith('x', [
+      expect.objectContaining({ value: new Date('2026-11-04T00:00:00Z') }),
+    ]);
+
+    const renderCount = ChartContainer.mock.calls.length;
+    const selector = container.querySelector('#cdf-forecast-time');
+    act(() => {
+      selector.value = '2';
+      selector.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+
+    expect(setLineMarkers).toHaveBeenLastCalledWith('x', [
+      expect.objectContaining({ value: new Date('2026-11-05T00:00:00Z') }),
+    ]);
+    expect(
+      ChartContainer.mock.calls
+        .slice(renderCount)
+        .map(([props]) => props.className),
+    ).toEqual(['cdf-chart']);
   });
 });

@@ -1,5 +1,9 @@
-import { useState } from 'react';
-import { ChartContainer } from '@noaa-gsl/wizard-charts';
+import { memo, useEffect, useState } from 'react';
+import {
+  ChartContainer,
+  useChartController,
+  utcTimeFormatter,
+} from '@noaa-gsl/wizard-charts';
 import tempData from '../data/tempData';
 
 const variableName = 'precipitation_accumulation_6_hour_percentiles';
@@ -12,6 +16,13 @@ const forecastData = precipitation.data.map((amounts) =>
     percentile,
   })),
 );
+
+const p90Index = percentiles.indexOf(90);
+const timeSeriesData = forecastTimes.map((time, index) => ({
+  // The source timestamps are UTC but have no time zone suffix.
+  time: new Date(`${time.slice(0, 23)}Z`),
+  amount: precipitation.data[index][p90Index],
+}));
 
 const options = {
   animationDuration: 0,
@@ -55,9 +66,65 @@ const options = {
   },
 };
 
+const timeSeriesOptions = {
+  animationDuration: 0,
+  legend: { enabled: false },
+  series: [
+    {
+      type: 'line',
+      name: '90th Percentile',
+      xKey: 'time',
+      yKey: 'amount',
+      units: precipitation.attrs.units,
+      stroke: '#0fb5ae',
+    },
+  ],
+  axes: {
+    x: {
+      type: 'time',
+      label: { text: 'Forecast Time (UTC)' },
+      ticks: { amount: 4, formatter: utcTimeFormatter('%m-%d %HZ') },
+    },
+    y: {
+      domainMin: 0,
+      hasGridLines: true,
+      units: precipitation.attrs.units,
+      label: { text: 'Precipitation' },
+    },
+  },
+  readout: { titleFormatter: utcTimeFormatter() },
+};
+
+const ForecastTimeSeries = memo(function ForecastTimeSeries({ controller }) {
+  return (
+    <ChartContainer
+      controller={controller}
+      data={timeSeriesData}
+      options={timeSeriesOptions}
+      height={260}
+      className="cdf-time-series-chart"
+    />
+  );
+});
+
 export default function Cdf() {
   const [forecastIndex, setForecastIndex] = useState(0);
   const [snapTo, setSnapTo] = useState('nearestPoint');
+  const { controller } = useChartController();
+
+  useEffect(() => {
+    controller.setLineMarkers('x', [
+      {
+        id: 'selected-forecast-time',
+        value: timeSeriesData[forecastIndex].time,
+        className: 'cdf-time-marker',
+        label: 'Selected time',
+        stroke: '#f68511',
+        strokeWidth: 2,
+        strokeDasharray: '4 4',
+      },
+    ]);
+  }, [controller, forecastIndex]);
 
   return (
     <section
@@ -96,6 +163,13 @@ export default function Cdf() {
         height={460}
         className="cdf-chart"
       />
+      <h3>90th-Percentile Precipitation by Forecast Time</h3>
+      <p>
+        Changing Forecast Time resamples the CDF and moves the orange line below
+        with <code>controller.setLineMarkers(axisKey, markers)</code>, without
+        changing the time-series chart&apos;s data or options.
+      </p>
+      <ForecastTimeSeries controller={controller} />
     </section>
   );
 }

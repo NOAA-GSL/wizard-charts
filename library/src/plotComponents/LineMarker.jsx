@@ -1,6 +1,8 @@
 import { useRef } from 'react';
 import useAnimation from '../hooks/useAnimation';
+import { useChartLineMarkers } from '../hooks/useChartController';
 import { useChartHelpers } from '../hooks/useChartHelpers';
+import { AXIS_KEYS } from '../utilities/constants';
 import { defaultLineMarkerOptions } from '../utilities/defaultOptions';
 
 const VALID_PLACEMENTS = new Set([
@@ -167,7 +169,7 @@ function getLabelMetrics(text, marker) {
   };
 }
 
-function LineMarker({ axisKey = 'y', options = {} }) {
+function LineMarker({ axisKey, markers, isControllerMarker = false }) {
   const markerGroupRef = useRef(null);
   const { chartValues, computedScales } = useChartHelpers();
 
@@ -185,11 +187,7 @@ function LineMarker({ axisKey = 'y', options = {} }) {
   const plotRight = chartValues.margin.left + chartValues.innerWidth;
   const plotBottom = chartValues.margin.top + chartValues.innerHeight;
 
-  const lineMarkers = Array.isArray(options?.lineMarkers)
-    ? options.lineMarkers
-    : [];
-
-  const renderedMarkers = lineMarkers
+  const renderedMarkers = markers
     .map((rawMarker, index) => {
       const marker = { ...defaultLineMarkerOptions, ...(rawMarker || {}) };
       if (!marker.isVisible || marker.value == null) return null;
@@ -286,7 +284,11 @@ function LineMarker({ axisKey = 'y', options = {} }) {
   }
 
   return (
-    <g ref={markerGroupRef} className="gsl-chart-line-markers">
+    <g
+      ref={isControllerMarker ? null : markerGroupRef}
+      className="gsl-chart-line-markers"
+      pointerEvents={isControllerMarker ? 'none' : undefined}
+    >
       {renderedMarkers.map(
         ({
           key,
@@ -350,6 +352,21 @@ function LineMarker({ axisKey = 'y', options = {} }) {
         ),
       )}
     </g>
+  );
+}
+
+export function ControllerLineMarkers({ controller }) {
+  const markersByAxis = useChartLineMarkers(controller);
+
+  return AXIS_KEYS.map((axisKey) =>
+    markersByAxis[axisKey] ? (
+      <LineMarker
+        key={axisKey}
+        axisKey={axisKey}
+        markers={markersByAxis[axisKey]}
+        isControllerMarker
+      />
+    ) : null,
   );
 }
 

@@ -1951,7 +1951,50 @@ axes: {
 
 Supported axis keys are `x`, `y`, `x2`, and `y2`.
 
-If an unsupported axis key is provided (for example `y1`), it is ignored to avoid runtime crashes.
+If an unsupported axis key is provided in `options.axes` (for example `y1`), it is ignored to avoid runtime crashes.
+
+#### Programmatic Line Markers
+
+Use the same `useChartController` hook as for [programmatic zoom](#programmatic-zoom-control)
+to move a line marker from an external control without updating chart options:
+
+```jsx
+import { useEffect } from 'react';
+import { ChartContainer, useChartController } from '@noaa-gsl/wizard-charts';
+
+function ForecastTimeSeries({ data, options, selectedTime }) {
+  const { controller } = useChartController();
+
+  useEffect(() => {
+    if (selectedTime == null) {
+      controller.clearLineMarkers('x');
+    } else {
+      controller.setLineMarkers('x', [
+        { id: 'valid-time', value: selectedTime, strokeDasharray: '4 4' },
+      ]);
+    }
+  }, [controller, selectedTime]);
+
+  return <ChartContainer controller={controller} data={data} options={options} />;
+}
+```
+
+- `controller.setLineMarkers(axisKey, markers)` replaces the controller's marker
+  list on that axis (`x`, `x2`, `y`, or `y2`). Pass the same marker objects as
+  in `axes.*.lineMarkers`; for time axes, use a `Date` or an epoch timestamp in
+  milliseconds. Pass new objects to change marker properties.
+- `controller.clearLineMarkers(axisKey)` or `setLineMarkers(axisKey, [])` clears
+  that list without removing markers declared in options or affecting other axes.
+- These commands throw a `RangeError` for unsupported axis keys.
+  `setLineMarkers` throws a `TypeError` if `markers` is not an array.
+- Controller markers never contribute to axis domains. They follow the chart's
+  current scales, hide outside the visible domain, and survive zoom reset.
+- Marker commands schedule an update in the marker layer only. If your control
+  also updates React state, keep the unaffected charts' props stable and
+  isolate or memoize those charts to avoid rerenders from their parent.
+
+Use one controller per chart. The CDF demo shows a forecast time selector that
+resamples the CDF and moves the indicator on a separate time-series chart.
 
 ## Secondary Axes
 
