@@ -2,6 +2,12 @@
 
 All notable user-facing changes to this package are documented in this file.
 
+## 1.3.3
+
+### Added
+
+- Time axes accept `timeZone: 'utc'` for UTC-aligned generated ticks, default labels, and base-domain nicening. The default is still `'local'`, and explicit tick positions and custom formatters continue to take precedence.
+
 ## 1.3.2
 
 ### Added

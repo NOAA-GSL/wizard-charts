@@ -2,6 +2,7 @@ import {
   scaleLinear,
   scaleBand,
   scaleTime,
+  scaleUtc,
   scaleThreshold,
   scaleLog,
   extent,
@@ -126,7 +127,13 @@ export function getRange(axis, chartValues) {
   }
 }
 
-export function getScale(type, domain, range, isNice = false) {
+export function getScale(
+  type,
+  domain,
+  range,
+  isNice = false,
+  timeZone = 'local',
+) {
   let scale;
   switch (type) {
     case 'linear':
@@ -139,7 +146,14 @@ export function getScale(type, domain, range, isNice = false) {
       scale = scaleBand().domain(domain).range(range);
       break;
     case 'time':
-      scale = scaleTime().domain(domain).range(range);
+      if (timeZone !== 'local' && timeZone !== 'utc') {
+        throw new Error(
+          `Invalid time axis timeZone "${String(timeZone)}": expected "local" or "utc".`,
+        );
+      }
+      scale = (timeZone === 'utc' ? scaleUtc() : scaleTime())
+        .domain(domain)
+        .range(range);
       break;
     case 'threshold':
       scale = scaleThreshold().domain(domain).range(range);
@@ -520,7 +534,8 @@ export const computeScales = (chartValues, axisConfig) => {
     if (!VALID_AXIS_KEYS.has(axisKey)) return;
 
     const axisOptions = config && typeof config === 'object' ? config : {};
-    const { type, domainMin, domainMax, nice, isReversed } = axisOptions;
+    const { type, timeZone, domainMin, domainMax, nice, isReversed } =
+      axisOptions;
     // determine whether this is an x or y axis
     const isX = isXValueAxis(axisKey);
 
@@ -680,6 +695,7 @@ export const computeScales = (chartValues, axisConfig) => {
       domain,
       resolvedRange,
       nice && !domainOverride,
+      timeZone,
     );
     const finalDomain = scale.domain();
     const range = scale.range();

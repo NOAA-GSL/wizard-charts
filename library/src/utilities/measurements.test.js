@@ -424,6 +424,117 @@ describe('axis label visibility and geometry', () => {
   });
 });
 
+describe('time axis calendars', () => {
+  const timeValues = [
+    Date.UTC(2026, 2, 5, 5, 30),
+    new Date(Date.UTC(2026, 2, 13, 4, 30)),
+  ];
+
+  function timeScaleFor(axisKey, axisOptions = {}, domainOverride) {
+    const chartValues = {
+      margin: { left: 0, right: 0, top: 0, bottom: 0 },
+      innerWidth: 400,
+      innerHeight: 400,
+      data: timeValues.map((time) => ({ time })),
+      options: {
+        series: [
+          {
+            type: 'line',
+            xKey: 'time',
+            yKey: 'time',
+            isSecondaryXAxis: axisKey === 'x2',
+            isSecondaryYAxis: axisKey === 'y2',
+          },
+        ],
+      },
+      domainOverrides: { [axisKey]: domainOverride },
+    };
+    const axes = { [axisKey]: { type: 'time', nice: true, ...axisOptions } };
+    return computeScales(chartValues, axes)[axisKey].scale;
+  }
+
+  test.each(['x', 'x2', 'y', 'y2'])(
+    'uses UTC midnights for nicening, daily ticks, and adaptive labels on %s',
+    (axisKey) => {
+      const scale = timeScaleFor(axisKey, { timeZone: 'utc' });
+      const midnight = (day) => new Date(Date.UTC(2026, 2, day));
+      expect(scale.domain()).toEqual([midnight(5), midnight(14)]);
+      const ticks = ticksFor(scale, { amount: 9 }, { axisKey, type: 'time' });
+      expect(ticks.map(({ value }) => value)).toEqual(
+        Array.from({ length: 10 }, (_, i) => midnight(5 + i)),
+      );
+      expect(ticks.slice(2, 5).map(({ label }) => label)).toEqual([
+        'Sat 07',
+        'Mar 08',
+        'Mon 09',
+      ]);
+    },
+  );
+
+  test.each([{}, { timeZone: 'local' }])(
+    'keeps local nicening, ticks, and labels with %j',
+    (axisOptions) => {
+      const scale = timeScaleFor('x', axisOptions);
+      const localScale = scaleTime().domain(timeValues).nice();
+      const formatter = localScale.tickFormat(9);
+      expect(scale.domain()).toEqual(localScale.domain());
+      expect(ticksFor(scale, { amount: 9 }, { type: 'time' })).toEqual(
+        localScale
+          .ticks(9)
+          .map((value) => ({ value, label: formatter(value) })),
+      );
+    },
+  );
+
+  test('adapts UTC ticks without nicening the active zoom domain', () => {
+    const start = new Date('2026-03-08T04:10:00Z');
+    const end = new Date('2026-03-08T06:40:00Z');
+    const scale = timeScaleFor('x', { timeZone: 'utc' }, [+start, +end]);
+    expect(scale.domain()).toEqual([start, end]);
+    const ticks = ticksFor(scale, { amount: 5 }, { type: 'time' });
+    expect(ticks.map(({ value }) => value.toISOString().slice(11, 16))).toEqual(
+      ['04:30', '05:00', '05:30', '06:00', '06:30'],
+    );
+    expect(ticks.map(({ label }) => label)).toEqual([
+      '04:30',
+      '05 AM',
+      '05:30',
+      '06 AM',
+      '06:30',
+    ]);
+  });
+
+  test('preserves explicit tick positions and label overrides on UTC axes', () => {
+    const scale = timeScaleFor('x', { timeZone: 'utc' });
+    const first = new Date('2026-03-07T02:15:00Z');
+    const second = Date.parse('2026-03-09T14:45:00Z');
+    expect(
+      ticksFor(
+        scale,
+        {
+          values: [first, second],
+          labels: ['First'],
+          formatter: (value) => new Date(value).toISOString(),
+        },
+        { type: 'time' },
+      ),
+    ).toEqual([
+      { value: first, label: 'First' },
+      { value: second, label: '2026-03-09T14:45:00.000Z' },
+    ]);
+  });
+
+  test('rejects unsupported time zones only on time axes', () => {
+    const timeZone = 'America/Denver';
+    expect(() => timeScaleFor('x', { timeZone })).toThrow(
+      /timeZone.*local.*utc/,
+    );
+    expect(timeScaleFor('x', { type: 'linear', timeZone }).domain()).toEqual(
+      timeScaleFor('x', { type: 'linear' }).domain(),
+    );
+  });
+});
+
 describe('zoom domains and tick generation', () => {
   test.each([
     ['x', 'linear'],

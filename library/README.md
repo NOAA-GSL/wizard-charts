@@ -1775,6 +1775,7 @@ Axis defaults:
 {
   // for `time`, values must be Date objects or numeric timestamps
   type: 'linear', // 'band' | 'linear' | 'time' | 'threshold'
+  timeZone: 'local', // 'local' | 'utc'; only used for 'time'
   domainMin: undefined,
   domainMax: undefined,
   isReversed: false,
@@ -1863,7 +1864,7 @@ Tick behavior:
 - Provide `ticks.values` to guarantee marks and grid lines at those valid, unique positions within the visible domain. Out-of-view, invalid, and duplicate positions are discarded. Explicit positions do not expand the domain or generate additional positions during zoom.
 - Provide `ticks.labels` only alongside explicit `ticks.values`, pairing by index. Pairs are established before viewport filtering, so labels stay attached to their values. Missing labels fall back to `ticks.formatter(value)`, then `String(value)`. A labels array without explicit values is ignored.
 - For generated continuous ticks, an omitted formatter uses D3 `scale.tickFormat(amount)` for scale-aware precision and adaptive time labels. Band and matrix data-aligned labels retain their value-string fallback. A custom `ticks.formatter(value)` overrides the default. An empty string hides only that label, consistently on all axes.
-- For `time` axes, JavaScript `Date` values represent instants in time. `timeFormatter(...)` displays those instants using the viewer's local calendar fields, while `utcTimeFormatter(...)` displays UTC calendar fields. Generated tick positions still come from D3 `scaleTime()` unless you provide explicit `ticks.values`.
+- For `time` axes, `axes.*.timeZone` controls generated tick positions, their default labels, and base-domain nicening. The default `'local'` uses the viewer's timezone (D3 `scaleTime()`); set `'utc'` to use UTC (D3 `scaleUtc()`). Set it independently on any axis. This does not reinterpret `Date` values or numeric timestamps, change readout formatting, or affect non-time axes. Other values are not supported on time axes.
 - `ticks.angle` sets label rotation in degrees from `-90` through `90`, defaulting to `0`. Non-numeric, non-finite, or out-of-range values fall back to `0`. Rotation is never applied automatically. On bottom x axes, negative angles pivot at the label end and positive angles at its start; zero centers the label. Top axes mirror these anchors so labels extend outward. Y axes anchor at the end on the left and start on the right, with side-aware outward placement for every angle.
 - `ticks.reduceLabels` defaults to `true`. It hides overlapping labels using their final formatted, rotated screen-space bounds, including irregular explicit positions. It never removes marks or grid lines. Selection is deterministic but does not guarantee endpoint labels. Set it to `false` to show every nonempty label, even if labels overlap.
 - On evenly spaced `x` and `x2` axes, reduction keeps a regular cadence: every label, every second label, every third label, and so on. It starts at the leftmost nonempty label and uses the smallest step that fits. Empty labels do not shift the cadence, and the final tick is not forced into the pattern. Irregularly spaced x ticks and all y ticks are still checked label by label.
@@ -1878,6 +1879,7 @@ Tick migration for 1.3.0 (intentional breaking changes):
 - Expect more marks/grid lines where collisions previously removed entire ticks, and scale-aware default labels where no formatter is supplied.
 
 The Testing Playground includes **Tick data** plus **Generated ticks (Tick data)** and **Explicit ticks (Tick data)** option presets for checking all-axis rotation, label reduction, resizing, and zoom.
+Select **Time tick data** and **Local and UTC ticks (Time tick data)** to compare both calendars on the same time range.
 
 #### Multiline tick labels
 
@@ -2123,7 +2125,7 @@ Date/time display:
 - JavaScript `Date` objects store an instant, not a local or UTC wall-clock label.
 - Use `timeFormatter(...)` when tick labels and readout titles should reflect the viewer's local timezone.
 - Use `utcTimeFormatter(...)` when tick labels and readout titles should reflect UTC, such as `18Z` for `new Date('2026-09-02T18:00:00.000Z')`.
-- `axes.*.type: 'time'` currently uses D3 `scaleTime()`, so generated tick positions follow local-time intervals. Use explicit `ticks.values` when exact UTC or custom-zone tick boundaries are required.
+- Set `axes.x` to `{ type: 'time', timeZone: 'utc' }` to use UTC for generated tick positions and default labels. A formatter alone changes labels, not tick positions. Use explicit `ticks.values` for exact positions, including boundaries in a named timezone.
 
 Example usage in axis config:
 
@@ -2134,6 +2136,7 @@ const options = {
   axes: {
     x: {
       type: 'time',
+      timeZone: 'utc',
       ticks: {
         formatter: formatUtcHour,
       },
