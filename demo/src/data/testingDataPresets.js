@@ -162,6 +162,26 @@ const tickDataSource = `Array.from({ length: 101 }, (_, index) => ({
   y: 20 + 10 * Math.sin(index / 10)
 }))`;
 
+const timeTickDataSource = `Array.from({ length: 33 }, (_, index) => ({
+  date: new Date(Date.UTC(2026, 2, 5, 6 + index * 6)),
+  value: 20 + 10 * Math.sin(index / 4)
+}))`;
+
+const timeZoneTicksSource = `{
+  series: [
+    { type: 'line', name: 'Local', xKey: 'date', yKey: 'value', stroke: '#147AF3' },
+    {
+      type: 'circle', name: 'UTC', xKey: 'date', yKey: 'value',
+      isSecondaryXAxis: true, fill: '#008F5D', radius: 3
+    }
+  ],
+  axes: {
+    x: { type: 'time', timeZone: 'local', hasGridLines: true, label: { text: 'Local time' }, ticks: { amount: 8 } },
+    x2: { type: 'time', timeZone: 'utc', label: { text: 'UTC' }, ticks: { amount: 8 } },
+    y: { nice: true }
+  }
+}`;
+
 const generatedTicksSource = `{
   series: [
     { type: 'line', name: 'Primary', xKey: 'x', yKey: 'y', stroke: '#147AF3' },
@@ -250,6 +270,12 @@ export const testingDataPresets = {
       source: tickDataSource,
       value: evaluatePresetSource(tickDataSource, 'tick data preset'),
     },
+    {
+      id: 'time-tick-data',
+      label: 'Time tick data',
+      source: timeTickDataSource,
+      value: evaluatePresetSource(timeTickDataSource, 'time tick data preset'),
+    },
     createDemoDatasetPreset({
       id: 'demo-time-series-data',
       label: 'Demo time series data',
@@ -296,6 +322,11 @@ export const testingDataPresets = {
       id: 'generated-ticks',
       label: 'Generated ticks (Tick data)',
       source: generatedTicksSource,
+    }),
+    createOptionsPreset({
+      id: 'time-zone-ticks',
+      label: 'Local and UTC ticks (Time tick data)',
+      source: timeZoneTicksSource,
     }),
     createOptionsPreset({
       id: 'explicit-ticks',

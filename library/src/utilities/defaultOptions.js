@@ -17,6 +17,7 @@ export const dataVizColors = {
 
 export const defaultAxisOptions = {
   type: 'linear', // band, linear, log, time
+  timeZone: 'local', // only used by time axes
   // default domain will compute max and min from data
   domainMin: undefined, // optionally provide a min domain
   domainMax: undefined, // optionally provide a max domain
