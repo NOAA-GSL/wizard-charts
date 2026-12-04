@@ -9,7 +9,10 @@ import Matrix from './plotComponents/Matrix';
 import Heatmap from './plotComponents/Heatmap';
 import ContourGrid from './plotComponents/ContourGrid';
 import WindBarbs from './plotComponents/WindBarbs';
-import { HoverPointProvider } from './context/HoverPointProvider';
+import {
+  HoverPointProvider,
+  useHoverPointController,
+} from './context/HoverPointProvider';
 import {
   useChartController,
   useChartZoomState,
@@ -32,6 +35,7 @@ export {
   ContourGrid,
   WindBarbs,
   HoverPointProvider,
+  useHoverPointController,
   useChartController,
   useChartZoomState,
   useChartReadoutState,
