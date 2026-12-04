@@ -1,8 +1,11 @@
 import { useId, useState } from 'react';
 import {
   ChartContainer,
+  HoverPointProvider,
   useChartController,
   useChartReadoutState,
+  useHoverPointController,
+  utcTimeFormatter,
 } from '@noaa-gsl/wizard-charts';
 
 const shortForecastData = Array.from({ length: 13 }, (_, index) => ({
@@ -18,6 +21,37 @@ const longForecastData = Array.from({ length: 49 }, (_, index) => ({
   q10: 8 + 5 * Math.cos(index / 7),
   q90: 14 + 5 * Math.cos(index / 7),
 }));
+
+const forecastStart = Date.UTC(2026, 0, 1);
+const addValidTime = (data) =>
+  data.map((sample) => ({
+    ...sample,
+    validTime: new Date(forecastStart + sample.hour * 60 * 60 * 1000),
+  }));
+const shortTimeForecast = addValidTime(shortForecastData);
+const longTimeForecast = addValidTime(longForecastData);
+const formatValidTime = utcTimeFormatter('%H:%MZ');
+const pinnedForecastOptions = {
+  animationDuration: 0,
+  axes: {
+    x: { type: 'time', timeZone: 'utc', nice: true },
+    y: { type: 'linear', nice: true },
+  },
+  series: [
+    {
+      type: 'line',
+      name: 'Temperature',
+      xKey: 'validTime',
+      yKey: 'temperature',
+      units: '°C',
+    },
+  ],
+  readout: {
+    hoverMode: 'global',
+    titleFormatter: formatValidTime,
+    snapTo: 'nearestXPoint',
+  },
+};
 
 function formatForecastValue(value) {
   return Number.isFinite(Number(value))
@@ -140,20 +174,108 @@ function ReadoutChart({
           Reset Zoom
         </button>
       </div>
-      <ChartContainer
-        data={longForecastData}
-        options={options}
-        controller={controller}
-        height={500}
-        className="readout-demo-svg"
-        sx={{
-          border: '2px solid #737373',
-          padding: 8,
-          boxSizing: 'border-box',
-        }}
-        ReadoutComponent={mode === 'custom' ? CustomReadout : undefined}
-      />
-      <ReadoutPanel controller={controller} />
+      <div className="forecast-readout-layout">
+        <div className="forecast-readout-plot">
+          <ChartContainer
+            data={longForecastData}
+            options={options}
+            controller={controller}
+            height={420}
+            className="readout-demo-svg"
+            sx={{
+              border: '2px solid #737373',
+              padding: 8,
+              boxSizing: 'border-box',
+            }}
+            ReadoutComponent={mode === 'custom' ? CustomReadout : undefined}
+          />
+        </div>
+        <ReadoutPanel controller={controller} />
+      </div>
+    </section>
+  );
+}
+
+function PinnedReadoutDemo() {
+  const { controller: chartController } = useChartController();
+  const groupController = useHoverPointController();
+  const [validTime, setValidTime] = useState(+shortTimeForecast[6].validTime);
+  const [showLinkedChart, setShowLinkedChart] = useState(true);
+
+  return (
+    <section className="readout-demo-chart">
+      <h2>Pinned forecast readouts</h2>
+      <p>
+        Show the linked chart to compare pins. A short forecast pin overrides
+        the group pin until cleared.
+      </p>
+      <div className="readout-demo-controls">
+        <label>
+          Valid time{' '}
+          <select
+            value={validTime}
+            onChange={(event) => setValidTime(Number(event.target.value))}
+          >
+            {shortTimeForecast.map(({ validTime }) => (
+              <option key={+validTime} value={+validTime}>
+                {formatValidTime(validTime)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button
+          type="button"
+          onClick={() => chartController.pinReadout(new Date(validTime))}
+        >
+          Pin on short forecast
+        </button>
+        <button
+          type="button"
+          onClick={() => groupController.pinReadout(new Date(validTime))}
+        >
+          Pin on group
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            chartController.clearReadoutPin();
+            groupController.clearReadoutPin();
+          }}
+        >
+          Clear pins
+        </button>
+        <label>
+          <input
+            type="checkbox"
+            checked={showLinkedChart}
+            onChange={(event) => setShowLinkedChart(event.target.checked)}
+          />{' '}
+          Show linked chart
+        </label>
+      </div>
+      <HoverPointProvider controller={groupController}>
+        <div className="readout-demo-grid">
+          <div className="readout-demo-chart">
+            <h3>Short forecast</h3>
+            <ChartContainer
+              controller={chartController}
+              data={shortTimeForecast}
+              options={pinnedForecastOptions}
+              height={270}
+            />
+          </div>
+          {showLinkedChart && (
+            <div className="readout-demo-chart">
+              <h3>Long forecast</h3>
+              <ChartContainer
+                data={longTimeForecast}
+                options={pinnedForecastOptions}
+                height={270}
+              />
+            </div>
+          )}
+        </div>
+      </HoverPointProvider>
     </section>
   );
 }
@@ -227,6 +349,7 @@ export default function ReadoutDemo() {
           missingSeries={missingSeries}
         />
       </div>
+      <PinnedReadoutDemo />
     </>
   );
 }

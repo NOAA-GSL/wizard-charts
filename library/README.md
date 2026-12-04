@@ -1081,6 +1081,60 @@ snapshot outside render. `controller.subscribeReadout(listener)` subscribes to
 changes and returns an unsubscribe function. Readout and zoom subscriptions are
 separate; `useChartController()` does not implicitly subscribe to readout updates.
 
+### Programmatic Readout Pins
+
+Call `pinReadout(xValue)` to show a readout without a pointer. Pass a `Date` or
+an epoch timestamp in milliseconds for a time axis, or a finite number in
+domain units for a numeric axis. Invalid types and non-finite values throw.
+
+- A chart controller pins only its attached chart, even in a synchronized group.
+- `useHoverPointController()` returns a group controller. Pass it to
+  `HoverPointProvider` to pin all charts in that provider with
+  `readout.hoverMode: 'global'`. Charts in local mode ignore group pins.
+
+```jsx
+import {
+  ChartContainer,
+  HoverPointProvider,
+  useChartController,
+  useHoverPointController,
+} from '@noaa-gsl/wizard-charts';
+
+function ForecastCharts({ dataA, dataB, options, validTime }) {
+  const { controller: chart } = useChartController();
+  const group = useHoverPointController();
+  const linkedOptions = {
+    ...options,
+    readout: { ...options.readout, hoverMode: 'global' },
+  };
+
+  return (
+    <>
+      <button onClick={() => chart.pinReadout(validTime)}>Pin first chart</button>
+      <button onClick={() => group.pinReadout(validTime)}>Pin both charts</button>
+      <button onClick={() => chart.clearReadoutPin()}>Clear chart pin</button>
+      <button onClick={() => group.clearReadoutPin()}>Clear group pin</button>
+      <HoverPointProvider controller={group}>
+        <ChartContainer controller={chart} data={dataA} options={linkedOptions} />
+        <ChartContainer data={dataB} options={linkedOptions} />
+      </HoverPointProvider>
+    </>
+  );
+}
+```
+
+A chart pin takes precedence over a group pin, which takes precedence over live
+hover. Clearing a pin restores the next available source. A pin can be set
+before the charts mount and stays active through pointer movement, pointer leave,
+and zoom. If the pinned value is outside a chart's visible domain, that chart
+shows no readout until the value is in view again or the pin is cleared.
+
+Each chart maps the value through its own readout axis and samples its own data.
+Pins keep the guide and title at the requested value, ignoring pointer-only
+`readout.snapTo` while preserving per-series sampling and display options. The
+midpoint of the plot is the vertical anchor and the sampling height for
+two-dimensional series such as heatmaps, matrices, and contours.
+
 ### Readout Model
 
 `ReadoutComponent` receives this non-null model as `readout`. The hook returns the
@@ -1090,14 +1144,15 @@ uses its own mapped coordinates. Treat snapshots and referenced data as read-onl
 
 | Property                   | Meaning                                                                                                                                    |
 | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `chartId`, `sourceChartId` | Receiving chart and originating hover chart identifiers.                                                                                   |
+| `chartId`, `sourceChartId` | Receiving chart and originating chart identifiers. A group pin has no originating chart (`null`).                                          |
 | `mode`                     | Effective `'local'` or `'global'` mode.                                                                                                    |
-| `xValue`, `axisKey`        | Displayed domain value and x-axis (`'x'` or `'x2'`): the pointer by default, or the selected point when snapped. Dates retain their type.  |
+| `source`                   | `'programmatic'` for a pinned readout; absent for live hover.                                                                               |
+| `xValue`, `axisKey`        | Displayed domain value and x-axis (`'x'` or `'x2'`): the pointer, selected snap point, or pinned value. Time axes use `Date` values.         |
 | `title`                    | Title formatted using `readout.titleFormatter`.                                                                                            |
 | `local`                    | `{ x, y }` in the receiving SVG coordinate system, not tooltip position.                                                                   |
 | `anchor`                   | Optional `{ x, y }` guide/tooltip anchor in receiving SVG coordinates, present when snapped. `local` retains the unsnapped hover position. |
 | `pointerXValue`            | Original hovered x-value on the original readout axis, present when snapped; `xValue` is the selected point's x-value instead.             |
-| `sourceClient`             | `{ x, y }` browser coordinates of the originating pointer; not a target-chart portal anchor.                                               |
+| `sourceClient`             | `{ x, y }` browser coordinates of the originating pointer; both are `null` for a pin. Not a target-chart portal anchor.                      |
 | `rows`                     | Per-series samples ordered by `readout.rowOrder`.                                                                                          |
 
 Each row contains:

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { createReadoutPinController } from '../context/HoverPointProvider';
 import { AXIS_KEYS } from '../utilities/constants';
 
 // Shared symbol used as the non-public bridge between the consumer-facing
@@ -89,7 +90,7 @@ function createChartControllerStore() {
     lineMarkerListeners.forEach((listener) => listener());
   };
 
-  const controller = {
+  const controller = Object.assign(createReadoutPinController(), {
     resetZoom: () => api.resetZoom(),
     setZoomWindow: (params) => api.setZoomWindow(params),
     setZoomCenter: (center) => api.setZoomCenter(center),
@@ -107,7 +108,7 @@ function createChartControllerStore() {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-  };
+  });
 
   Object.defineProperty(controller, 'zoomState', {
     get: () => zoomState,

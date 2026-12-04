@@ -1,5 +1,8 @@
 import { useEffect, useMemo } from 'react';
-import { useHoverStoreSnapshot } from '../context/HoverPointProvider';
+import {
+  useHoverStoreSnapshot,
+  useReadoutPins,
+} from '../context/HoverPointProvider';
 import { useChartHelpers } from '../hooks/useChartHelpers';
 import { useHoverReadoutDebug } from '../hooks/useHoverReadoutDebug';
 import { axisHasMappedSeries } from '../utilities/dataUtilities';
@@ -64,6 +67,44 @@ function resolveScalePixelForValue(scale, value) {
   return basePixel;
 }
 
+function resolvePinnedHoverEvent(
+  pinValue,
+  scale,
+  plotBounds,
+  axisKey,
+  sourceChartId,
+) {
+  if (!scale || plotBounds.width <= 0 || plotBounds.height <= 0) return null;
+
+  const domain = scale.domain();
+  if (typeof scale.invert === 'function') {
+    const first = Number(domain[0]);
+    const last = Number(domain.at(-1));
+    if (
+      !(pinValue >= Math.min(first, last) && pinValue <= Math.max(first, last))
+    ) {
+      return null;
+    }
+  } else if (typeof scale.bandwidth !== 'function') {
+    return null;
+  }
+
+  const xValue = domain[0] instanceof Date ? new Date(pinValue) : pinValue;
+  const localX = resolveScalePixelForValue(scale, xValue);
+  if (localX == null || localX < plotBounds.left || localX > plotBounds.right) {
+    return null;
+  }
+
+  return {
+    source: 'programmatic',
+    sourceChartId,
+    axisKey,
+    localX,
+    localY: plotBounds.top + plotBounds.height / 2,
+    xValue,
+  };
+}
+
 function HoverReadoutLayer({
   chartId,
   hoverStore,
@@ -78,7 +119,11 @@ function HoverReadoutLayer({
   ReadoutComponent,
 }) {
   const { chartValues, computedScales, getSeriesData } = useChartHelpers();
-  const sharedHoverEvent = useHoverStoreSnapshot(hoverStore);
+  const { chartPin, groupPin } = useReadoutPins(controller, mode);
+  const pinValue = chartPin ?? groupPin;
+  const isPinned = pinValue != null;
+  const pinSourceChartId = chartPin != null ? chartId : null;
+  const sharedHoverEvent = useHoverStoreSnapshot(hoverStore, !isPinned);
   const plotBounds = useMemo(
     () => getPlotBoundsFromChartValues(chartValues),
     [chartValues],
@@ -97,6 +142,7 @@ function HoverReadoutLayer({
 
     return primaryXScale || secondaryXScale;
   }, [chartValues.options?.series, primaryXScale, secondaryXScale]);
+  const axisKey = readoutXScale === primaryXScale ? 'x' : 'x2';
 
   useEffect(() => {
     plotBoundsRef.current = plotBounds;
@@ -128,6 +174,15 @@ function HoverReadoutLayer({
   }, [primaryXScale, secondaryXScale, xScaleRef, x2ScaleRef]);
 
   const hoverEvent = useMemo(() => {
+    if (pinValue != null) {
+      return resolvePinnedHoverEvent(
+        pinValue,
+        readoutXScale,
+        plotBounds,
+        axisKey,
+        pinSourceChartId,
+      );
+    }
     if (!sharedHoverEvent) return null;
     if (mode !== 'global') return sharedHoverEvent;
 
@@ -154,7 +209,20 @@ function HoverReadoutLayer({
           localY,
         }
       : null;
-  }, [mode, plotBounds, readoutXScale, sharedHoverEvent]);
+  }, [
+    axisKey,
+    mode,
+    pinSourceChartId,
+    pinValue,
+    plotBounds,
+    readoutXScale,
+    sharedHoverEvent,
+  ]);
+
+  const samplingOptions = useMemo(
+    () => (isPinned ? { ...readoutOptions, snapTo: 'none' } : readoutOptions),
+    [isPinned, readoutOptions],
+  );
 
   // Readout payload is computed in a dedicated hook so ChartContainer stays focused on routing events.
   const readoutData = useHoverReadoutDebug({
@@ -163,7 +231,7 @@ function HoverReadoutLayer({
     mode,
     throttleMs: 100,
     logToConsole: Boolean(readoutOptions?.debug),
-    readoutOptions,
+    readoutOptions: samplingOptions,
   });
 
   const model = useMemo(
@@ -171,17 +239,16 @@ function HoverReadoutLayer({
       buildReadoutModel({
         hoverEvent,
         readoutData,
-        options: readoutOptions,
-        axisKey: readoutXScale === primaryXScale ? 'x' : 'x2',
+        options: samplingOptions,
+        axisKey,
         series: chartValues.options?.series,
         getSeriesData,
       }),
     [
       hoverEvent,
       readoutData,
-      readoutOptions,
-      readoutXScale,
-      primaryXScale,
+      samplingOptions,
+      axisKey,
       chartValues.options?.series,
       getSeriesData,
     ],

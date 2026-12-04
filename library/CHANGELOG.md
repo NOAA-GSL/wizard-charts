@@ -2,6 +2,12 @@
 
 All notable user-facing changes to this package are documented in this file.
 
+## 1.3.4
+
+### Added
+
+- Pin a readout to an x-axis value with `pinReadout()` and return to normal hover with `clearReadoutPin()`. Use a chart controller for one chart or `useHoverPointController()` with `HoverPointProvider` for a synchronized group.
+
 ## 1.3.3
 
 ### Added

@@ -1268,10 +1268,14 @@ export function useHoverReadoutDebug({
           seriesData,
           xScale,
         });
-        const resolvedHoverXValue = snapDistanceKey
-          ? resolveHoverXValue({ hoverX: localX, xScale })
-          : (hoverXValue ??
-            resolveHoverXValue({ hoverEvent, hoverX: localX, xScale }));
+        const isOtherPinnedAxis =
+          hoverEvent.source === 'programmatic' &&
+          hoverEvent.axisKey !== axisKeys.x;
+        const resolvedHoverXValue =
+          snapDistanceKey || isOtherPinnedAxis
+            ? resolveHoverXValue({ hoverX: localX, xScale })
+            : (hoverXValue ??
+              resolveHoverXValue({ hoverEvent, hoverX: localX, xScale }));
 
         if (series.type === 'matrix') {
           return summarizeMatrixSeriesPoint({
@@ -1442,7 +1446,10 @@ export function useHoverReadoutDebug({
       timestamp: Number.isFinite(Number(hoverEvent.timestamp))
         ? Number(hoverEvent.timestamp)
         : null,
-      sourceChartId: hoverEvent.sourceChartId || chartId,
+      sourceChartId:
+        hoverEvent.source === 'programmatic'
+          ? hoverEvent.sourceChartId
+          : hoverEvent.sourceChartId || chartId,
       chartId,
       isInsidePlot,
       coordinates: {

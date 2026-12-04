@@ -104,6 +104,7 @@ export function buildReadoutModel({
     chartId: readoutData.chartId,
     sourceChartId: readoutData.sourceChartId,
     mode: readoutData.mode,
+    ...(hoverEvent.source === 'programmatic' && { source: hoverEvent.source }),
     xValue,
     axisKey: selectedAxisKey,
     title: formatReadoutXValue(xValue, options.titleFormatter, {
@@ -114,7 +115,10 @@ export function buildReadoutModel({
       anchor: { x: nearestPoint.xPixel, y: nearestPoint.yPixel },
       pointerXValue: hoverEvent.xValue,
     }),
-    sourceClient: { x: hoverEvent.clientX, y: hoverEvent.clientY },
+    sourceClient: {
+      x: hoverEvent.clientX ?? null,
+      y: hoverEvent.clientY ?? null,
+    },
     rows,
   };
 }
