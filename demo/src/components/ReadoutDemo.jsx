@@ -33,8 +33,10 @@ const longTimeForecast = addValidTime(longForecastData);
 const formatValidTime = utcTimeFormatter('%H:%MZ');
 const pinnedForecastOptions = {
   animationDuration: 0,
-  axes: { x: { type: 'time', timeZone: 'utc' } },
-  legend: { enabled: false },
+  axes: {
+    x: { type: 'time', timeZone: 'utc', nice: true },
+    y: { type: 'linear', nice: true },
+  },
   series: [
     {
       type: 'line',
@@ -44,7 +46,11 @@ const pinnedForecastOptions = {
       units: '°C',
     },
   ],
-  readout: { hoverMode: 'global', titleFormatter: formatValidTime },
+  readout: {
+    hoverMode: 'global',
+    titleFormatter: formatValidTime,
+    snapTo: 'nearestXPoint',
+  },
 };
 
 function formatForecastValue(value) {
@@ -168,20 +174,24 @@ function ReadoutChart({
           Reset Zoom
         </button>
       </div>
-      <ChartContainer
-        data={longForecastData}
-        options={options}
-        controller={controller}
-        height={500}
-        className="readout-demo-svg"
-        sx={{
-          border: '2px solid #737373',
-          padding: 8,
-          boxSizing: 'border-box',
-        }}
-        ReadoutComponent={mode === 'custom' ? CustomReadout : undefined}
-      />
-      <ReadoutPanel controller={controller} />
+      <div className="forecast-readout-layout">
+        <div className="forecast-readout-plot">
+          <ChartContainer
+            data={longForecastData}
+            options={options}
+            controller={controller}
+            height={420}
+            className="readout-demo-svg"
+            sx={{
+              border: '2px solid #737373',
+              padding: 8,
+              boxSizing: 'border-box',
+            }}
+            ReadoutComponent={mode === 'custom' ? CustomReadout : undefined}
+          />
+        </div>
+        <ReadoutPanel controller={controller} />
+      </div>
     </section>
   );
 }
@@ -190,7 +200,7 @@ function PinnedReadoutDemo() {
   const { controller: chartController } = useChartController();
   const groupController = useHoverPointController();
   const [validTime, setValidTime] = useState(+shortTimeForecast[6].validTime);
-  const [showLinkedChart, setShowLinkedChart] = useState(false);
+  const [showLinkedChart, setShowLinkedChart] = useState(true);
 
   return (
     <section className="readout-demo-chart">
