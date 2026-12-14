@@ -67,6 +67,7 @@ export const defaultLineMarkerOptions = {
   className: '',
   sx: {},
   label: '',
+  labelAngle: 0,
   placement: 'top-right',
   padding: 8,
   fontFamily: 'inherit',

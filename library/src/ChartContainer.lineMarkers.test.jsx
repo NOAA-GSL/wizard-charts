@@ -53,7 +53,7 @@ afterEach(() => {
 
 afterAll(() => canvasContext.mockRestore());
 
-function mountChart(beforeChartMount) {
+function mountChart(beforeChartMount, chartOptions = options) {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
   const host = document.createElement('div');
   document.body.appendChild(host);
@@ -78,7 +78,7 @@ function mountChart(beforeChartMount) {
       ? createElement(ChartContainer, {
           controller,
           data,
-          options,
+          options: chartOptions,
           width: 280,
           height: 160,
           margin: { left: 20, right: 20, top: 20, bottom: 20 },
@@ -103,6 +103,19 @@ const timeMarker = (value) => ({
   label: 'Selected time',
   value,
 });
+
+function getMarkerLabel(line) {
+  const label = line.parentElement.querySelector('text');
+  const background = line.parentElement.querySelector('rect');
+  return {
+    label,
+    background,
+    x: Number(label.getAttribute('x')),
+    y: Number(label.getAttribute('y')),
+    width: Number(background.getAttribute('width')),
+    height: Number(background.getAttribute('height')),
+  };
+}
 
 describe('controller line markers', () => {
   test('moves and clears the marker without rerendering axes or series', () => {
@@ -180,5 +193,86 @@ describe('controller line markers', () => {
       TypeError,
     );
     expect(find('selection').getAttribute('x1')).toBe('80');
+  });
+});
+
+describe('line marker label rotation', () => {
+  test('fits a configured vertical label and its background beside the line', () => {
+    const { find } = mountChart(undefined, {
+      ...options,
+      axes: {
+        ...options.axes,
+        x: {
+          ...options.axes.x,
+          lineMarkers: [
+            ...options.axes.x.lineMarkers,
+            {
+              ...timeMarker(dateAt(0)),
+              placement: 'top-left',
+              padding: { edge: 8, line: 6 },
+              labelAngle: -90,
+              labelBackgroundFill: '#222',
+            },
+          ],
+        },
+      },
+    });
+    const line = find('selection');
+    const { label, background, x, y, width, height } = getMarkerLabel(line);
+    const labelGroup = label.parentElement;
+
+    expect(labelGroup.getAttribute('transform')).toBe(
+      `rotate(-90, ${x}, ${y})`,
+    );
+    expect(labelGroup.contains(line)).toBe(false);
+    expect(background.parentElement).toBe(labelGroup);
+    expect(background.getAttribute('fill')).toBe('#222');
+    expect(Number(background.getAttribute('x')) + width / 2).toBeCloseTo(x);
+    expect(Number(background.getAttribute('y')) + height / 2).toBeCloseTo(y);
+    expect(x + height / 2).toBeCloseTo(Number(line.getAttribute('x1')) - 6);
+    expect(y - width / 2).toBeCloseTo(28);
+  });
+
+  test('clamps a diagonally rotated controller label at the plot edges', () => {
+    const { controller, find } = mountChart();
+    act(() => {
+      controller.setLineMarkers('y2', [
+        {
+          className: 'threshold',
+          value: 5,
+          label: 'Low threshold',
+          placement: 'bottom-right',
+          labelAngle: 45,
+        },
+      ]);
+    });
+    const { label, x, y, width, height } = getMarkerLabel(find('threshold'));
+    const halfExtent = (width + height) / (2 * Math.SQRT2);
+
+    expect(label.parentElement.getAttribute('transform')).toBe(
+      `rotate(45, ${x}, ${y})`,
+    );
+    expect(x + halfExtent).toBeCloseTo(252);
+    expect(y + halfExtent).toBeCloseTo(132);
+  });
+
+  test.each([
+    ['omitted', {}],
+    ['zero', { labelAngle: 0 }],
+    ['a numeric string', { labelAngle: '-90' }],
+    ['non-finite', { labelAngle: Infinity }],
+    ['out of range', { labelAngle: 91 }],
+  ])('keeps the label horizontal when its angle is %s', (_, angleOptions) => {
+    const { controller, find } = mountChart();
+    act(() => {
+      controller.setLineMarkers('x', [
+        { ...timeMarker(dateAt(1)), ...angleOptions },
+      ]);
+    });
+    const { label, background } = getMarkerLabel(find('selection'));
+
+    expect(label.parentElement.getAttribute('transform')).toBeNull();
+    expect(Number(background.getAttribute('x'))).toBeCloseTo(88);
+    expect(Number(background.getAttribute('y'))).toBeCloseTo(28);
   });
 });

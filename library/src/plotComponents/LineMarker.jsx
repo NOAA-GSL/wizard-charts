@@ -4,6 +4,10 @@ import { useChartLineMarkers } from '../hooks/useChartController';
 import { useChartHelpers } from '../hooks/useChartHelpers';
 import { AXIS_KEYS } from '../utilities/constants';
 import { defaultLineMarkerOptions } from '../utilities/defaultOptions';
+import {
+  getRotatedBoxDimensions,
+  normalizeLabelAngle,
+} from '../utilities/measurements';
 
 const VALID_PLACEMENTS = new Set([
   'top-left',
@@ -165,7 +169,6 @@ function getLabelMetrics(text, marker) {
   return {
     width: estimatedWidth + labelPadding * 2,
     height: estimatedHeight + labelPadding * 2,
-    labelPadding,
   };
 }
 
@@ -211,11 +214,15 @@ function LineMarker({ axisKey, markers, isControllerMarker = false }) {
       const hasTopPlacement = placement.startsWith('top');
 
       const metricKey = marker.id ?? `${axisKey}-line-marker-${index}`;
-      const resolvedLabelMetrics = hasLabel
+      const labelMetrics = hasLabel
         ? getLabelMetrics(labelText, marker)
-        : null;
-      const labelBoxWidth = resolvedLabelMetrics?.width ?? 0;
-      const labelBoxHeight = resolvedLabelMetrics?.height ?? 0;
+        : { width: 0, height: 0 };
+      const { width: labelWidth, height: labelHeight } = labelMetrics;
+      const labelAngle = normalizeLabelAngle(marker.labelAngle);
+      // Placement uses the rotated footprint; the background keeps its local size.
+      const { width: labelBoxWidth, height: labelBoxHeight } = labelAngle
+        ? getRotatedBoxDimensions(labelWidth, labelHeight, labelAngle)
+        : labelMetrics;
 
       let labelBoxX = markerPosition;
       let labelBoxY = markerPosition;
@@ -267,10 +274,11 @@ function LineMarker({ axisKey, markers, isControllerMarker = false }) {
         markerPosition,
         hasLabel,
         labelText,
-        clampedLabelBoxX,
-        clampedLabelBoxY,
-        labelBoxWidth,
-        labelBoxHeight,
+        labelAngle,
+        labelWidth,
+        labelHeight,
+        labelBackgroundX: clampedLabelBoxX + (labelBoxWidth - labelWidth) / 2,
+        labelBackgroundY: clampedLabelBoxY + (labelBoxHeight - labelHeight) / 2,
         labelTextX,
         labelTextY,
         resolvedLabelFill,
@@ -296,10 +304,11 @@ function LineMarker({ axisKey, markers, isControllerMarker = false }) {
           markerPosition,
           hasLabel,
           labelText,
-          clampedLabelBoxX,
-          clampedLabelBoxY,
-          labelBoxWidth,
-          labelBoxHeight,
+          labelAngle,
+          labelWidth,
+          labelHeight,
+          labelBackgroundX,
+          labelBackgroundY,
           labelTextX,
           labelTextY,
           resolvedLabelFill,
@@ -318,12 +327,18 @@ function LineMarker({ axisKey, markers, isControllerMarker = false }) {
               style={marker.sx}
             />
             {hasLabel && (
-              <g>
+              <g
+                transform={
+                  labelAngle
+                    ? `rotate(${labelAngle}, ${labelTextX}, ${labelTextY})`
+                    : undefined
+                }
+              >
                 <rect
-                  x={clampedLabelBoxX}
-                  y={clampedLabelBoxY}
-                  width={labelBoxWidth}
-                  height={labelBoxHeight}
+                  x={labelBackgroundX}
+                  y={labelBackgroundY}
+                  width={labelWidth}
+                  height={labelHeight}
                   fill={resolvedLabelFill}
                   fillOpacity={marker.labelBackgroundOpacity}
                   stroke={resolvedLabelStroke}

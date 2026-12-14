@@ -42,6 +42,7 @@ export const demoOptions = {
           {
             value: new Date('2026-08-02T00:00:00Z'), // 1 day from now
             label: 'T+24h',
+            labelAngle: -90,
             placement: 'top-right',
             padding: { edge: 8, line: 8 },
             stroke: '#147AF3',
