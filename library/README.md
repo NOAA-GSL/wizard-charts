@@ -1856,6 +1856,7 @@ Axis defaults:
     {
       value: 32,
       label: 'Freezing Point',
+      labelAngle: 0, // degrees from -90 to 90
       placement: 'top-right', // 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right'
       padding: 8, // number | { edge, line }
       includeInDomain: false,
@@ -1980,6 +1981,7 @@ Line marker behavior:
 - `x`/`x2` markers render vertical lines; `y`/`y2` markers render horizontal lines.
 - Markers render across the plot area from one side of the chart to the other.
 - `label` draws text inside the plot area using `placement` (`'top-left' | 'top-right' | 'bottom-left' | 'bottom-right'`).
+- `labelAngle` rotates the label and its background, not the marker line. Use a numeric angle from `-90` to `90` degrees, such as `-90` for vertical text. The default is `0` (horizontal), and invalid angles fall back to `0`. Placement and padding use the rotated label bounds.
 - `padding` controls label offset from the plot edge and from the marker line (`number` or `{ edge, line }`).
 - Label text can be rendered in a boxed annotation using `labelBackgroundFill`, `labelBackgroundOpacity`, `labelBackgroundStroke`, `labelBackgroundStrokeWidth`, `labelCornerRadius`, and `labelPadding`.
 - Out-of-domain markers are hidden by default.

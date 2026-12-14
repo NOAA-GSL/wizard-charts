@@ -2,6 +2,12 @@
 
 All notable user-facing changes to this package are documented in this file.
 
+## Unreleased
+
+### 1.3.5
+
+- Line markers accept `labelAngle` to rotate their text and optional background while keeping the marker line fixed.
+
 ## 1.3.4
 
 ### Added

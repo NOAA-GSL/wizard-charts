@@ -69,6 +69,10 @@ function toNonNegativeNumber(value, fallback = 0) {
   return Math.max(0, toNumber(value, fallback));
 }
 
+export function normalizeLabelAngle(angle) {
+  return Number.isFinite(angle) && Math.abs(angle) <= 90 ? angle : 0;
+}
+
 function normalizeFontFamily(fontFamily, fallbackFamily) {
   if (typeof fontFamily !== 'string') return fallbackFamily;
 
@@ -1019,10 +1023,7 @@ export function buildAxisLayout({ chartValues, computedScales = {} }) {
       'sans-serif',
     );
 
-    const tickAngle =
-      Number.isFinite(ticksOpts.angle) && Math.abs(ticksOpts.angle) <= 90
-        ? ticksOpts.angle
-        : 0;
+    const tickAngle = normalizeLabelAngle(ticksOpts.angle);
     const collisionMinGap = toNonNegativeNumber(
       ticksOpts.collisionMinGap,
       DEFAULT_TICK_COLLISION_MIN_GAP,
@@ -1193,6 +1194,16 @@ export function getAutoMarginFromAxisLayout(
   };
 }
 
+export function getRotatedBoxDimensions(width, height, angle) {
+  const radians = (angle * Math.PI) / 180;
+  const cosine = Math.cos(radians);
+  const sine = Math.sin(radians);
+  return {
+    width: Math.abs(width * cosine) + Math.abs(height * sine),
+    height: Math.abs(width * sine) + Math.abs(height * cosine),
+  };
+}
+
 /**
  * Measures the dimensions of a given text string using a canvas context.
  *
@@ -1216,15 +1227,7 @@ export function getTextDimensions(text, font, rotate = 0) {
       12,
     );
     const width = String(text ?? '').length * numericSize * 0.6;
-    const height = numericSize;
-    const radians = (rotate * Math.PI) / 180;
-    const rotatedWidth =
-      Math.abs(width * Math.cos(radians)) +
-      Math.abs(height * Math.sin(radians));
-    const rotatedHeight =
-      Math.abs(width * Math.sin(radians)) +
-      Math.abs(height * Math.cos(radians));
-    return { width: rotatedWidth, height: rotatedHeight };
+    return getRotatedBoxDimensions(width, numericSize, rotate);
   }
 
   context.save();
@@ -1235,14 +1238,8 @@ export function getTextDimensions(text, font, rotate = 0) {
     metrics.fontBoundingBoxAscent + metrics.fontBoundingBoxDescent ||
     metrics.actualBoundingBoxAscent + metrics.actualBoundingBoxDescent ||
     toNonNegativeNumber(resolvedFont.match(/(\d+(?:\.\d+)?)px/)?.[1], 12);
-  // now we need to calculate the rotated width and height
-  const radians = (rotate * Math.PI) / 180;
-  const rotatedWidth =
-    Math.abs(width * Math.cos(radians)) + Math.abs(height * Math.sin(radians));
-  const rotatedHeight =
-    Math.abs(width * Math.sin(radians)) + Math.abs(height * Math.cos(radians));
   context.restore();
-  return { width: rotatedWidth, height: rotatedHeight };
+  return getRotatedBoxDimensions(width, height, rotate);
 }
 
 // takes in an array of labels with a name property and a font, '700 14px Arial'
