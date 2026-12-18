@@ -1234,6 +1234,8 @@ export function useHoverReadoutDebug({
     const seriesList = chartValues.options?.series || [];
     const snapDistanceKey = getPointSnapDistanceKey(readoutOptions.snapTo);
     const plotBounds = getPlotBoundsFromChartValues(chartValues);
+    const atSnappedX = snapDistanceKey === 'xDistancePx' ? new Map() : null;
+    let snappedXPoint = null;
 
     const bySeries = seriesList
       .map((series, seriesIndex) => {
@@ -1376,6 +1378,26 @@ export function useHoverReadoutDebug({
             return;
           }
 
+          if (atSnappedX) {
+            // Collect matches while scanning so a series' earlier midpoint tie
+            // at a different x cannot hide its sample at the winning x.
+            if (
+              !snappedXPoint ||
+              summary.xDistancePx < snappedXPoint.xDistancePx
+            ) {
+              snappedXPoint = summary;
+              atSnappedX.clear();
+              atSnappedX.set(seriesIndex, summary);
+            } else if (
+              !atSnappedX.has(seriesIndex) &&
+              axisKeys.x === snappedXPoint.axisKeys.x &&
+              toComparable(summary.values.x) ===
+                toComparable(snappedXPoint.values.x)
+            ) {
+              atSnappedX.set(seriesIndex, summary);
+            }
+          }
+
           if (
             snapDistanceKey
               ? !nearest || summary[snapDistanceKey] < nearest[snapDistanceKey]
@@ -1395,20 +1417,22 @@ export function useHoverReadoutDebug({
                 alignment: series.alignment,
               })
             : null;
-        const availability = getSeriesXAvailability({
-          containsHoverX:
-            boxBounds != null &&
-            localX >= boxBounds.left &&
-            localX <= boxBounds.right,
-          hoverXValue: resolvedHoverXValue,
-          nearest,
-          policy: snapDistanceKey
-            ? 'anyDistance'
-            : resolveReadoutXEligibility(series, readoutOptions),
-          tolerance: resolveReadoutXTolerance(series, readoutOptions),
-          xExtent,
-        });
+        const getAvailability = (point) =>
+          getSeriesXAvailability({
+            containsHoverX:
+              boxBounds != null &&
+              localX >= boxBounds.left &&
+              localX <= boxBounds.right,
+            hoverXValue: resolvedHoverXValue,
+            nearest: point,
+            policy: snapDistanceKey
+              ? 'anyDistance'
+              : resolveReadoutXEligibility(series, readoutOptions),
+            tolerance: resolveReadoutXTolerance(series, readoutOptions),
+            xExtent,
+          });
 
+        const availability = getAvailability(nearest);
         if (availability.status !== 'available') {
           if (resolveMissingSeriesMode(readoutOptions) === 'omit') return null;
           return buildUnavailableSeriesSummary({
@@ -1421,10 +1445,11 @@ export function useHoverReadoutDebug({
           });
         }
 
-        nearest.status = 'available';
-        nearest.sampleX = availability.sampleX;
-        nearest.xDistanceValue = availability.xDistanceValue;
-        nearest.xExtent = availability.xExtent;
+        Object.assign(nearest, availability);
+        const matchedPoint = atSnappedX?.get(seriesIndex);
+        if (matchedPoint && matchedPoint !== nearest) {
+          Object.assign(matchedPoint, getAvailability(matchedPoint));
+        }
 
         return nearest;
       })
@@ -1477,6 +1502,7 @@ export function useHoverReadoutDebug({
       nearest: {
         overall: bySeries[0] || null,
         bySeries,
+        ...(atSnappedX && { atSnappedX: [...atSnappedX.values()] }),
       },
       plotBounds,
     };

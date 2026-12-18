@@ -18,29 +18,30 @@ export function buildReadoutModel({
 
   const summaries = readoutData.nearest?.bySeries || [];
   const snapDistanceKey = getPointSnapDistanceKey(options.snapTo);
-  const nearestPoint = snapDistanceKey
-    ? summaries.reduce((nearest, summary) => {
-        if (
-          (summary.seriesType !== 'line' && summary.seriesType !== 'circle') ||
-          (summary.status && summary.status !== 'available') ||
-          summary.dataIndex == null ||
-          summary.values?.x == null ||
-          !Number.isFinite(summary[snapDistanceKey]) ||
-          !Number.isFinite(summary.xPixel) ||
-          !Number.isFinite(summary.yPixel)
-        ) {
-          return nearest;
-        }
-        return !nearest || summary[snapDistanceKey] < nearest[snapDistanceKey]
-          ? summary
-          : nearest;
-      }, null)
-    : null;
-  const selectedSummaries = snapDistanceKey
-    ? nearestPoint
-      ? [nearestPoint]
-      : []
-    : summaries;
+  let selectedSummaries = summaries;
+  let nearestPoint = null;
+  if (snapDistanceKey === 'xDistancePx') {
+    selectedSummaries = readoutData.nearest?.atSnappedX ?? [];
+    nearestPoint = selectedSummaries[0] ?? null;
+  } else if (snapDistanceKey) {
+    nearestPoint = summaries.reduce((nearest, summary) => {
+      if (
+        (summary.seriesType !== 'line' && summary.seriesType !== 'circle') ||
+        (summary.status && summary.status !== 'available') ||
+        summary.dataIndex == null ||
+        summary.values?.x == null ||
+        !Number.isFinite(summary[snapDistanceKey]) ||
+        !Number.isFinite(summary.xPixel) ||
+        !Number.isFinite(summary.yPixel)
+      ) {
+        return nearest;
+      }
+      return !nearest || summary[snapDistanceKey] < nearest[snapDistanceKey]
+        ? summary
+        : nearest;
+    }, null);
+    selectedSummaries = nearestPoint ? [nearestPoint] : [];
+  }
 
   const rows = selectedSummaries.map((summary) => {
     const config = series[summary.seriesIndex] || {};

@@ -45,6 +45,13 @@ const pinnedForecastOptions = {
       yKey: 'temperature',
       units: '°C',
     },
+    {
+      type: 'line',
+      name: '90th percentile',
+      xKey: 'validTime',
+      yKey: 'q90',
+      units: '°C',
+    },
   ],
   readout: {
     hoverMode: 'global',
@@ -206,8 +213,9 @@ function PinnedReadoutDemo() {
     <section className="readout-demo-chart">
       <h2>Pinned forecast readouts</h2>
       <p>
-        Show the linked chart to compare pins. A short forecast pin overrides
-        the group pin until cleared.
+        Hover to compare temperature and its 90th percentile at the same
+        forecast time. Show the linked chart to compare pins. A short forecast
+        pin overrides the group pin until cleared.
       </p>
       <div className="readout-demo-controls">
         <label>

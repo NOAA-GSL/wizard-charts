@@ -725,18 +725,21 @@ For example, keep a reference curve visible without including it in the readout:
   vertical guide, and tooltip anchor follow the pointer's x/y position. This does
   not enable interpolation; each plot retains its existing sampling behavior.
 - `'nearestPoint'`: select the closest point by Euclidean distance in plot pixels.
-- `'nearestXPoint'`: select the closest point by horizontal distance in plot
-  pixels, ignoring pointer y-position.
+- `'nearestXPoint'`: snap to the closest point by horizontal distance in plot
+  pixels, ignoring pointer y-position. Show one row and point marker per
+  participating series with a visible point at that exact x-value on the same
+  x-axis (`x` or `x2`). Dates match by timestamp. If a series has multiple
+  visible points at that x-value, use the first in source-data order.
 - `'nearestYPoint'`: select the closest point by vertical distance in plot
   pixels, ignoring pointer x-position.
 - Omitting the option or providing an unrecognized value behaves as `'none'`.
-- All three snap modes select one visible source point across participating
-  `line` and `circle` series. Only that point's series appears in the readout.
-  The title uses its actual x-value and mapped x-axis, and the vertical guide,
-  marker, and tooltip anchor snap to the point, even when snapping by y.
-- Exact ties on the active distance use series order, then source-data order.
-  For example, with `'nearestXPoint'`, moving vertically won't change which
-  point wins among duplicate x-values while the pointer stays inside the plot.
+- All three snap modes anchor to one visible source point across participating
+  `line` and `circle` series. The title uses its actual x-value and mapped
+  x-axis, and the vertical guide and tooltip anchor snap to that point.
+  `'nearestPoint'` and `'nearestYPoint'` show only the anchor point's series.
+- Exact ties when choosing the anchor use series order, then source-data order.
+  For `'nearestXPoint'`, being equally close to two distinct x-values does not
+  include both: only points at the winning x-value appear.
 - Only valid points within the current inner plot bounds can be selected,
   including while zoomed. Hidden series and `showInReadout: false` are excluded.
   Other plot types do not participate in point snapping.
@@ -749,7 +752,8 @@ For example, keep a reference curve visible without including it in the readout:
   select the same x-value. Snapped positions are not republished to other charts.
 - `showTooltip`, `showVerticalLine`, and `showPointMarkers` remain independent.
 
-For example, pick a point based only on the pointer's x-position:
+For example, compare series at a shared x-value based only on the pointer's
+x-position:
 
 ```js
 readout: { snapTo: 'nearestXPoint' }

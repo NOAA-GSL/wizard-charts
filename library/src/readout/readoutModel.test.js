@@ -270,24 +270,105 @@ describe('series readout participation uses the shared sampler and renderer', ()
     );
   }
 
-  test.each([
-    ['nearestXPoint', { x: 2, y: 1 }],
-    ['nearestYPoint', { x: 1, y: 6 }],
-  ])(
-    '%s uses source order to break ties on the selected axis',
-    (snapTo, first) => {
-      const closerOnIgnoredAxis = { x: 2, y: 6 };
-      const { model } = sample(
-        [
-          { type: 'line', data: [first, closerOnIgnoredAxis] },
-          { type: 'circle', data: [closerOnIgnoredAxis] },
-        ],
-        { xValue: 2, localY: 40, options: { snapTo } },
-      );
-      assert.equal(model.rows[0].seriesIndex, 0);
-      assert.deepEqual(model.rows[0].datum, first);
+  test.each(['local', 'global'])(
+    'nearestXPoint shows one visible point per series at the shared time in %s mode',
+    (mode) => {
+      const start = Date.UTC(2026, 10, 4);
+      const hour = 3600000;
+      const time = new Date(start + 2 * hour);
+      const xScale = scaleTime()
+        .domain([new Date(start), new Date(start + 10 * hour)])
+        .range([0, 100]);
+      const series = [
+        {
+          type: 'line',
+          data: [
+            { x: time, y: 2 },
+            { x: time, y: 7 },
+          ],
+        },
+        { type: 'circle', data: [{ x: new Date(+time), y: 5 }] },
+        { type: 'line', data: [{ x: new Date(+time + hour), y: 2 }] },
+        { type: 'line', data: [{ x: time, y: 11 }] },
+        { type: 'line', isVisible: false, data: [{ x: time, y: 3 }] },
+        { type: 'line', showInReadout: false, data: [{ x: time, y: 4 }] },
+      ];
+
+      for (const localY of [20, 80]) {
+        const { model, markup } = sample(series, {
+          mode,
+          xScale,
+          xValue: new Date(+time + hour / 4),
+          localY,
+          options: { snapTo: 'nearestXPoint' },
+        });
+        assert.equal(model.xValue, time.toISOString());
+        assert.deepEqual(model.anchor, { x: 20, y: 80 });
+        assert.deepEqual(
+          model.rows.map((row) => [
+            row.seriesIndex,
+            row.dataIndex,
+            row.values.y,
+          ]),
+          [
+            [0, 0, 2],
+            [1, 0, 5],
+          ],
+        );
+        assert.match(markup, /x1="20" x2="20"/);
+        assert.match(markup, /cx="20" cy="80"/);
+        assert.match(markup, /cx="20" cy="50"/);
+      }
     },
   );
+
+  test('nearestXPoint uses the winning x-value and axis even at a midpoint', () => {
+    const { model } = sample(
+      [
+        { type: 'line', data: [{ x: 3, y: 7 }] },
+        { type: 'line', data: [{ x: 4, y: 2 }] },
+        {
+          type: 'circle',
+          data: [
+            { x: 6, y: 1 },
+            { x: 4, y: 5 },
+          ],
+        },
+        { type: 'line', data: [{ x: 6, y: 3 }] },
+        { type: 'line', isSecondaryXAxis: true, data: [{ x: 4, y: 4 }] },
+      ],
+      {
+        xValue: 5,
+        x2Scale: scaleLinear().domain([0, 10]).range([0, 100]),
+        options: { snapTo: 'nearestXPoint' },
+      },
+    );
+    assert.equal(model.xValue, 4);
+    assert.equal(model.axisKey, 'x');
+    assert.deepEqual(model.anchor, { x: 40, y: 80 });
+    assert.deepEqual(
+      model.rows.map((row) => [row.seriesIndex, row.dataIndex, row.sampleX]),
+      [
+        [1, 0, 4],
+        [2, 1, 4],
+      ],
+    );
+  });
+
+  test('nearestYPoint keeps one row and uses source order to break ties', () => {
+    const first = { x: 1, y: 6 };
+    const closerOnIgnoredAxis = { x: 2, y: 6 };
+    const { model } = sample(
+      [
+        { type: 'line', data: [first, closerOnIgnoredAxis] },
+        { type: 'circle', data: [closerOnIgnoredAxis] },
+      ],
+      { xValue: 2, localY: 40, options: { snapTo: 'nearestYPoint' } },
+    );
+    assert.equal(model.rows.length, 1);
+    assert.equal(model.rows[0].seriesIndex, 0);
+    assert.deepEqual(model.rows[0].datum, first);
+  });
 
   test('nearestPoint selects one series and ignores hidden or opted-out points', () => {
     const { model } = sample(
