@@ -141,6 +141,19 @@ function PlotAreaClipGroup({ chartId, isZoomed, children }) {
   );
 }
 
+function ConfiguredLine({ seriesIndex, options }) {
+  const { accessorsBySeries } = useContext(ChartContext);
+  const id = options.id ?? seriesIndex;
+  const index =
+    accessorsBySeries[seriesIndex]?.id === id
+      ? seriesIndex
+      : accessorsBySeries.findIndex((series) => series.id === id);
+
+  // Don't draw a new line with fallback data while the provider syncs its series.
+  if (accessorsBySeries[index]?.meta.type !== 'line') return null;
+  return <Line seriesIndex={index} options={options} />;
+}
+
 function ChartContainer({
   height,
   width,
@@ -512,7 +525,7 @@ function ChartContainer({
       case 'circle':
         return <Circle key={s.id ?? i} seriesIndex={i} options={s} />;
       case 'line':
-        return <Line key={s.id ?? i} seriesIndex={i} options={s} />;
+        return <ConfiguredLine key={s.id ?? i} seriesIndex={i} options={s} />;
       case 'matrix':
         return <Matrix key={s.id ?? i} seriesIndex={i} options={s} />;
       case 'heatmap':

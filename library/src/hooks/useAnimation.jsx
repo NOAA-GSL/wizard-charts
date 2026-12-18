@@ -15,6 +15,31 @@ function useAnimation({ type, ref, trigger, duration }) {
         element.getBoundingClientRect();
         element.style.animation = `fadeIn ${animationDuration}ms forwards`;
         break;
+      case 'drawResponsiveLine': {
+        if (trigger == null || animationDuration === 0) break;
+
+        const { style } = element;
+        const previousAnimation = style.animation;
+
+        // Keep the reveal proportional if the path changes length mid-animation.
+        element.setAttribute('pathLength', '1');
+        style.animation = 'none';
+        element.getBoundingClientRect();
+        style.animation = `drawResponsiveLine ${animationDuration}ms both`;
+        const animation = style.animation;
+
+        const cleanup = () => {
+          element.removeEventListener('animationend', handleAnimationEnd);
+          element.removeAttribute('pathLength');
+          if (style.animation === animation)
+            style.animation = previousAnimation;
+        };
+        const handleAnimationEnd = (event) => {
+          if (event.animationName === 'drawResponsiveLine') cleanup();
+        };
+        element.addEventListener('animationend', handleAnimationEnd);
+        return cleanup;
+      }
       case 'drawLine': {
         const length = element.getTotalLength();
         element.style.strokeDasharray = length;

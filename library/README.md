@@ -1231,6 +1231,11 @@ When `readout.debug` is enabled, debug payloads include hover coordinates plus n
 
 Each entry in `options.series` renders one plot layer.
 
+Lines animate when first added to the chart or when their ordered x/y values
+change. Resizing, zooming, or adding another series can reposition existing
+lines without replaying them. If you insert or reorder series, give them stable
+`id` values so each line keeps its identity.
+
 ### Common Series Options
 
 ```js

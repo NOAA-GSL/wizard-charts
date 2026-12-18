@@ -78,6 +78,18 @@
     stroke-dashoffset: 0;
   }
 }
+
+@keyframes drawResponsiveLine {
+  from {
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dasharray: 1;
+    stroke-dashoffset: 0;
+  }
+}
+
 @keyframes fadeIn {
   from {
     opacity: 0;

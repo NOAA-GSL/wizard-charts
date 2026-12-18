@@ -8,6 +8,10 @@ All notable user-facing changes to this package are documented in this file.
 
 - `readout.snapTo: 'nearestXPoint'` shows one row per eligible series at the exact snapped x-value on the same axis. Repeated x-values within a series still use the first visible sample.
 
+### Fixed
+
+- Line animations no longer restart on resize or when another series changes the axis domain. Only new lines and lines whose plotted values changed animate.
+
 ### 1.3.5
 
 - Line markers accept `labelAngle` to rotate their text and optional background while keeping the marker line fixed.
