@@ -21,6 +21,7 @@ function Readout({ model, options = {}, svgRef, ReadoutComponent }) {
         ...point,
         id: `${row.seriesIndex}-${point.id ?? index}`,
         seriesIndex: row.seriesIndex,
+        axisKey: row.axisKeys?.x,
         order: index,
       }));
     })

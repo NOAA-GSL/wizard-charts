@@ -2,7 +2,6 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { defaultOptions } from '../utilities/defaultOptions';
 import { getTextDimensions } from '../utilities/measurements';
 import {
-  clamp,
   resolveReadoutFontOptions,
   toFontString,
 } from '../utilities/readoutHelpers';
@@ -34,24 +33,6 @@ function measureLabel(point, options, inheritedFont) {
   };
 }
 
-function Leader({ label, offset }) {
-  const { box, xPixel, yPixel, font } = label;
-  const x = clamp(xPixel, box.left, box.right);
-  const y = clamp(yPixel, box.top, box.bottom);
-  if (Math.hypot(x - xPixel, y - yPixel) <= offset + 2) return null;
-  return (
-    <line
-      className="wizard-charts-point-label-leader"
-      x1={xPixel}
-      y1={yPixel}
-      x2={x}
-      y2={y}
-      stroke={font.fontColor}
-      strokeOpacity={0.65}
-    />
-  );
-}
-
 export default function PointLabels({ points, bounds, options, offset }) {
   const groupRef = useRef(null);
   const [fontContext, setFontContext] = useState({ family: 'sans-serif' });
@@ -78,13 +59,15 @@ export default function PointLabels({ points, bounds, options, offset }) {
       .filter((point) => point.text)
       .map((point) => measureLabel(point, options, fontContext.family)),
     bounds,
-    { offset, collisionFallback: options?.collisionFallback },
+    {
+      offset,
+      collisionFallback: options?.collisionFallback,
+      minGap: options?.minGap,
+      maxDrift: options?.maxDrift,
+    },
   );
   return (
     <g className="wizard-charts-point-labels" ref={groupRef}>
-      {labels.map((label) => (
-        <Leader key={label.id} label={label} offset={offset} />
-      ))}
       {labels.map((label) => (
         <text
           key={label.id}

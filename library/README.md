@@ -726,7 +726,7 @@ Set `readout.presentation: 'pointLabels'` to label samples directly in the SVG
 instead of rendering the default or custom HTML tooltip. The default,
 `'tooltip'`, preserves existing behavior.
 
-Each visible, participating series selects its own nearest visible sample by
+By default, each visible, participating series selects its own nearest visible sample by
 horizontal plot distance, with ties resolved in series data order. The guide
 stays at the hovered or pinned x; text and markers are anchored at the actual
 sample positions. This works in local and global mode, including with
@@ -735,6 +735,16 @@ Continuous axes honor `xEligibility`, including the rendered span of a box
 plot. The eligibility tolerance extends a series' endpoints; it does not cap
 distance within its extent. The controller's readout model still exposes each
 row's `sampleX` and sampled data.
+
+Set `series.readoutSamplingMode: 'interpolate'` on a `line`, `circle`, `area`,
+or `areaStacked` series to linearly interpolate at the guide's x on that series'
+axis. This requires a linear or time x-axis and a linear y-axis; other axes
+keep nearest sampling. Exact matches use a source sample. Interpolation only
+uses adjacent rows in source order; it does not extrapolate, bridge missing
+field values, or choose between multiple segments crossing the guide. Discrete
+bars, box plots, and plain area whiskers stay anchored to real samples,
+including the rendered center of each bar or box. A circle label can appear
+between two drawn dots.
 
 ```js
 readout: {
@@ -752,6 +762,8 @@ readout: {
     font: { fontFamily: 'inherit', fontSize: 12, fontWeight: 400 },
     styles: { median: { fontWeight: 700 }, whiskers: { fontSize: 10 } },
     collisionFallback: 'omit',
+    minGap: 2,
+    maxDrift: 24,
   },
 }
 ```
@@ -764,24 +776,43 @@ readout: {
   medians default to on. Missing or invalid fields are ignored. Cumulative
   stacked bars, grids, and wind barbs remain supported in tooltip mode only.
 - Point labels reuse readout precision, units, and `valueFormatter`.
+  `series.pointLabelLabels` overrides the displayed prefix by field ID without
+  changing the data key or HTML tooltip. For example, a box plot can use
+  `{ q1: '25%', median: '50%', q3: '75%' }`. Use `min` and `max` overrides
+  only if your whisker data actually represents those labeled percentiles.
+  An empty string hides just the prefix.
   `pointLabels.font` accepts `fontFamily`, `fontSize`, `fontWeight`, `fontColor`,
   `haloColor`, and `haloWidth`. `styles` overrides these by role and then by
   field ID (for example `bounds` and then `p90`). The tooltip-only
   `boxPlotFields` and `areaFields` lists do not control SVG label visibility.
-- The layout keeps isolated labels near their samples. It tries moving
-  crowded stacks within the plot and draws short leaders for displaced labels.
-  When labels still do not fit, `'omit'` (default) prioritizes values, means,
-  and medians over bounds and whiskers. `'overlap'` places any remaining labels
-  at the tested positions with the least overlap. A label that is larger than
-  the plot is not drawn under either policy. Neither policy changes the sampled
-  values or their markers.
-- `pointLabels.show: false` hides only the text and leaders. Field switches hide
+- Labels stay beside their own x anchors. Only labels with the same sample x,
+  axis, and rendered x share a column; labels can flip sides near the plot edge.
+  Crowded labels in a column share the vertical adjustment while keeping their
+  top-to-bottom order. In `'nudge'` mode, a crowded stack can shift together to
+  stay clear of labels at other x positions.
+  `pointLabels.collisionFallback` controls vertical collision handling:
+  - `'omit'` (default) tries small vertical nudges, then drops labels that still
+    collide. Values, means, and medians take priority over bounds and whiskers.
+  - `'overlap'` draws labels at their preferred positions, without nudging.
+  - `'nudge'` tries small vertical moves to reduce overlap but does not hide a
+    label just because it still collides.
+  All three omit labels that cannot fit beside their point within the plot.
+  Placement never moves a marker or changes the sampled data.
+- `pointLabels.minGap` (default `2`) is the desired vertical gap between measured
+  label boxes, including their halos. `0` lets those boxes touch. This does not
+  pull already-spaced labels closer together. `pointLabels.maxDrift` (default
+  `24`) caps how far a label can move vertically from its normal in-bounds
+  position. Both use SVG pixels. `'nudge'` can use tighter gaps or leave some
+  overlap when the requested spacing does not fit within the plot and drift
+  budget. `'overlap'` ignores both settings.
+- `pointLabels.show: false` hides only the text. Field switches hide
   the corresponding labels and readout markers. `showVerticalLine` and
   `showPointMarkers` remain independent. `showTooltip` controls only the HTML
   tooltip and has no effect in point-label mode.
 
 The **Point Labels** demo includes different valid-time cadences, field
-switches, linked charts, and a narrow preset for comparing collision policies.
+switches, an interpolation toggle, linked charts, and a narrow preset for
+comparing collision policies, gap, and drift.
 
 ### Tooltip Point Snapping
 
@@ -1243,9 +1274,11 @@ Each row contains:
 Axis-only snapping changes point selection, not the row's `distancePx`, which
 still measures the full point-to-pointer distance in plot pixels.
 
-In point-label mode, marker points also carry `fieldKey`, `role`, and formatted
-`text`. These are anchored at the sample and do not include the text displacement
-from collision handling.
+In point-label mode, marker points also carry `fieldKey`, `role`, formatted
+`text`, `sampleX`, and `sampling`. These are anchored at the sample and do not
+include text displacement from collision handling. An interpolated row has no
+source `datum` or `dataIndex`; its individual markers can report a different
+sample x and sampling mode when the row also includes discrete area whiskers.
 
 Consumers may ignore all formatted fields and use `values`, `entries`, or `datum`
 to build their own presentation. The public model is separate from debug payloads.

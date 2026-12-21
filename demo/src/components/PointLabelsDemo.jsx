@@ -10,7 +10,7 @@ import {
 
 const start = Date.UTC(2026, 9, 15);
 const timeAt = (hour) => new Date(start + hour * 60 * 60 * 1000);
-const validTime = utcTimeFormatter('%HZ');
+const validTime = utcTimeFormatter('%H:%MZ');
 const temperature = (hour) => 16 + 4 * Math.cos((hour - 15) / 5);
 const forecast = (first, step, count, makeValues) =>
   Array.from({ length: count }, (_, index) => {
@@ -33,6 +33,7 @@ const mixedSeries = [
     type: 'circle',
     name: '3-hour mean',
     readoutRole: 'mean',
+    pointLabelLabels: { mean: 'mean' },
     data: forecast(2, 3, 8, (y) => ({ y: y - 0.4 })),
     fill: '#f8db6a',
   },
@@ -41,17 +42,24 @@ const mixedSeries = [
     type: 'boxPlot',
     name: '6-hour ensemble',
     data: forecast(0, 6, 5, (y) => ({
-      q1: y - 0.6,
-      q3: y + 0.6,
-      min: y - 1.4,
-      max: y + 1.4,
-      median: y,
+      p10: y - 1.4,
+      p25: y - 0.6,
+      p50: y,
+      p75: y + 0.6,
+      p90: y + 1.4,
     })),
-    q1YKey: 'q1',
-    q3YKey: 'q3',
-    minYKey: 'min',
-    maxYKey: 'max',
-    medianYKey: 'median',
+    q1YKey: 'p25',
+    q3YKey: 'p75',
+    minYKey: 'p10',
+    maxYKey: 'p90',
+    medianYKey: 'p50',
+    pointLabelLabels: {
+      min: '10%',
+      q1: '25%',
+      median: '50%',
+      q3: '75%',
+      max: '90%',
+    },
     fill: '#c084fc55',
     stroke: '#c084fc',
     strokeWhisker: '#c084fc',
@@ -76,6 +84,13 @@ const bandSeries = [
       { lowerKey: 'p25', upperKey: 'p75', fill: '#2dd4bf66' },
     ],
     medianKey: 'p50',
+    pointLabelLabels: {
+      p10: '10%',
+      p25: '25%',
+      p50: '50%',
+      p75: '75%',
+      p90: '90%',
+    },
     medianStroke: '#2dd4bf',
   },
 ];
@@ -96,13 +111,23 @@ function SampleTimes({ controller }) {
       <strong>Guide: {validTime(readout.xValue)}.</strong>{' '}
       {readout.rows
         .filter((row) => row.status === 'available')
-        .map((row) => `${row.label}: ${validTime(row.sampleX)}`)
+        .map(
+          (row) =>
+            `${row.label}: ${validTime(row.sampleX)}${row.sampling === 'interpolate' ? ' (interpolated)' : ''}`,
+        )
         .join(' | ')}
     </p>
   );
 }
 
-function ForecastChart({ title, controller, series, readout, narrow }) {
+function ForecastChart({
+  title,
+  controller,
+  series,
+  readout,
+  narrow,
+  interpolate,
+}) {
   return (
     <section className="readout-demo-chart">
       <h2>{title}</h2>
@@ -123,7 +148,13 @@ function ForecastChart({ title, controller, series, readout, narrow }) {
               },
               y: { type: 'linear', domainMin: 8, domainMax: 24, nice: false },
             },
-            series,
+            series: interpolate
+              ? series.map((entry) =>
+                  entry.type === 'boxPlot'
+                    ? entry
+                    : { ...entry, readoutSamplingMode: 'interpolate' },
+                )
+              : series,
             readout,
           }}
         />
@@ -140,7 +171,10 @@ export default function PointLabelsDemo() {
   const [linked, setLinked] = useState(true);
   const [narrow, setNarrow] = useState(false);
   const [show, setShow] = useState(true);
+  const [interpolate, setInterpolate] = useState(false);
   const [collisionFallback, setCollisionFallback] = useState('omit');
+  const [minGap, setMinGap] = useState(2);
+  const [maxDrift, setMaxDrift] = useState(24);
   const [fields, setFields] = useState({
     value: true,
     mean: true,
@@ -163,6 +197,8 @@ export default function PointLabelsDemo() {
       show,
       fields,
       collisionFallback,
+      minGap,
+      maxDrift,
       font: { fontColor: '#f7f7f7', haloColor: '#171717' },
       styles: {
         median: { fontWeight: 700 },
@@ -176,9 +212,9 @@ export default function PointLabelsDemo() {
     <main>
       <h2>Point labels</h2>
       <p>
-        Each series labels its nearest visible sample. Pin 10Z to compare
-        different sample times, or try 23Z in the narrow charts to stress the
-        collision layout.
+        Pin 10:30Z to compare interpolation with the nearest visible samples.
+        Try 23:00Z in the narrow charts to compare the collision policies and
+        adjust the label gap and drift.
       </p>
       <div className="readout-demo-controls">
         <label>
@@ -209,6 +245,14 @@ export default function PointLabelsDemo() {
           Narrow charts
         </label>
         <label>
+          <input
+            type="checkbox"
+            checked={interpolate}
+            onChange={(event) => setInterpolate(event.target.checked)}
+          />{' '}
+          Interpolate lines, dots, and bands
+        </label>
+        <label>
           Collision fallback{' '}
           <select
             value={collisionFallback}
@@ -216,7 +260,30 @@ export default function PointLabelsDemo() {
           >
             <option value="omit">Omit</option>
             <option value="overlap">Overlap</option>
+            <option value="nudge">Nudge</option>
           </select>
+        </label>
+        <label>
+          Min gap: {minGap}px{' '}
+          <input
+            type="range"
+            min="0"
+            max="12"
+            value={minGap}
+            disabled={collisionFallback === 'overlap'}
+            onChange={(event) => setMinGap(Number(event.target.value))}
+          />
+        </label>
+        <label>
+          Max drift: {maxDrift}px{' '}
+          <input
+            type="range"
+            min="0"
+            max="80"
+            value={maxDrift}
+            disabled={collisionFallback === 'overlap'}
+            onChange={(event) => setMaxDrift(Number(event.target.value))}
+          />
         </label>
         {Object.entries(fieldControls).map(([field, label]) => (
           <label key={field}>
@@ -230,11 +297,11 @@ export default function PointLabelsDemo() {
             {label}
           </label>
         ))}
-        <button type="button" onClick={() => pin(10)}>
-          Pin 10Z
+        <button type="button" onClick={() => pin(10.5)}>
+          Pin 10:30Z
         </button>
         <button type="button" onClick={() => pin(23)}>
-          Pin 23Z
+          Pin 23:00Z
         </button>
         <button type="button" onClick={clearPins}>
           Clear pin
@@ -248,6 +315,7 @@ export default function PointLabelsDemo() {
             series={mixedSeries}
             readout={readout}
             narrow={narrow}
+            interpolate={interpolate}
           />
           <ForecastChart
             title="Temperature probability bands"
@@ -255,6 +323,7 @@ export default function PointLabelsDemo() {
             series={bandSeries}
             readout={readout}
             narrow={narrow}
+            interpolate={interpolate}
           />
         </div>
       </HoverPointProvider>

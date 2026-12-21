@@ -165,7 +165,9 @@ export const defaultOptions = {
         haloWidth: 3,
       },
       styles: {},
-      collisionFallback: 'omit', // 'omit' | 'overlap'
+      collisionFallback: 'omit', // 'omit' | 'overlap' | 'nudge'
+      minGap: 2,
+      maxDrift: 24,
     },
     displayUnits: true,
     rowOrder: 'seriesIndex', // 'seriesIndex' | 'distance'
@@ -232,6 +234,7 @@ export const defaultSeriesOptions = {
   displayUnits: true,
   readoutPrecision: undefined,
   readoutRole: undefined, // 'mean' for scalar point labels
+  pointLabelLabels: undefined, // per-field text overrides for SVG point labels
   readoutXEligibility: undefined, // 'withinBounds' | 'withinTolerance' | 'anyDistance'
   readoutXTolerance: undefined, // data-domain units; Date/time axes use milliseconds
   // optional per-series dataset; falls back to root-level data when omitted

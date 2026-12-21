@@ -45,6 +45,10 @@ import {
   isPointLabelValue,
   supportsPointLabels,
 } from '../readout/pointLabelFields';
+import {
+  findPointLabelInterpolation,
+  supportsPointLabelInterpolation,
+} from '../readout/pointLabelInterpolation';
 
 const SUPPORTED_SERIES_TYPES = new Set([
   'area',
@@ -219,17 +223,15 @@ function getSeriesCenterX({ rectWidth, series, xScale, xValue, rendered }) {
   return rendered ? xScale(xValue) : getXCenter(xScale, xValue);
 }
 
-function buildValueSummary(seriesType, accessors, datum) {
-  const x = accessors.x?.(datum);
-
+function buildValueSummary(seriesType, accessors, x, read, interpolation) {
   // Preserve plot-specific value structures so debug output resembles the rendered glyph semantics.
   if (seriesType === 'boxPlot') {
-    const baseY = accessors.y?.(datum);
-    const q1 = accessors.q1YKey ? accessors.q1YKey(datum) : baseY;
-    const q3 = accessors.q3YKey ? accessors.q3YKey(datum) : baseY;
-    const median = accessors.medianYKey ? accessors.medianYKey(datum) : baseY;
-    const min = accessors.minYKey ? accessors.minYKey(datum) : undefined;
-    const max = accessors.maxYKey ? accessors.maxYKey(datum) : undefined;
+    const baseY = read(accessors.y);
+    const q1 = accessors.q1YKey ? read(accessors.q1YKey) : baseY;
+    const q3 = accessors.q3YKey ? read(accessors.q3YKey) : baseY;
+    const median = accessors.medianYKey ? read(accessors.medianYKey) : baseY;
+    const min = read(accessors.minYKey);
+    const max = read(accessors.maxYKey);
 
     return {
       x,
@@ -242,13 +244,14 @@ function buildValueSummary(seriesType, accessors, datum) {
   }
 
   if (seriesType === 'area') {
-    const baseY = accessors.y?.(datum);
-    const median = accessors.medianYKey ? accessors.medianYKey(datum) : baseY;
+    const baseY = read(accessors.y);
+    const median = accessors.medianYKey ? read(accessors.medianYKey) : baseY;
     const resolvedY = baseY ?? median;
-    const lower = accessors.q1YKey ? accessors.q1YKey(datum) : resolvedY;
-    const upper = accessors.q3YKey ? accessors.q3YKey(datum) : resolvedY;
-    const min = accessors.minYKey ? accessors.minYKey(datum) : undefined;
-    const max = accessors.maxYKey ? accessors.maxYKey(datum) : undefined;
+    const bandY = interpolation ? baseY : resolvedY;
+    const lower = accessors.q1YKey ? read(accessors.q1YKey) : bandY;
+    const upper = accessors.q3YKey ? read(accessors.q3YKey) : bandY;
+    const min = interpolation ? undefined : read(accessors.minYKey);
+    const max = interpolation ? undefined : read(accessors.maxYKey);
 
     return {
       x,
@@ -260,20 +263,9 @@ function buildValueSummary(seriesType, accessors, datum) {
     };
   }
 
-  if (seriesType === 'areaStacked') {
-    return {
-      x,
-      y: accessors.y?.(datum),
-    };
-  }
-
-  if (seriesType === 'windBarbs') {
-    return buildWindBarbsValueSummary(accessors, datum);
-  }
-
   return {
     x,
-    y: accessors.y?.(datum),
+    y: read(accessors.y),
   };
 }
 
@@ -487,12 +479,13 @@ function summarizeSeriesPoint({
   yScale,
   axisKeys,
   pointLabelBounds,
-  nearestXDistance,
+  nearestXDistance = Infinity,
+  interpolation,
 }) {
   const seriesType = series?.type;
   if (seriesType === 'heatmap' || seriesType === 'matrix') return null;
 
-  const xValue = accessors.x?.(datum);
+  const xValue = interpolation?.sampleX ?? accessors.x?.(datum);
   if (xValue == null) return null;
 
   const isRect = seriesType === 'bar' || seriesType === 'boxPlot';
@@ -516,7 +509,11 @@ function summarizeSeriesPoint({
     return null;
   }
 
-  const values = buildValueSummary(seriesType, accessors, datum);
+  const read = interpolation?.read ?? ((accessor) => accessor?.(datum));
+  const values =
+    seriesType === 'windBarbs'
+      ? buildWindBarbsValueSummary(accessors, datum)
+      : buildValueSummary(seriesType, accessors, xValue, read, interpolation);
 
   if (seriesType === 'area') {
     const resolveSeriesKey = (key) =>
@@ -632,8 +629,8 @@ function summarizeSeriesPoint({
           ? band.upperLabel.trim()
           : upperField;
 
-      const lowerValue = lowerAccessor(datum);
-      const upperValue = upperAccessor(datum);
+      const lowerValue = read(lowerAccessor);
+      const upperValue = read(upperAccessor);
 
       if (
         pointLabelBounds &&
@@ -686,7 +683,7 @@ function summarizeSeriesPoint({
         : 'Median';
 
     if (typeof medianAccessor === 'function') {
-      const medianValue = medianAccessor(datum);
+      const medianValue = read(medianAccessor);
       values.y = medianValue;
       fields.push({
         key: medianField,
@@ -713,7 +710,7 @@ function summarizeSeriesPoint({
     ? getPointLabelAnchors({
         series,
         accessors,
-        datum,
+        read,
         values,
         xPixel,
         yScale,
@@ -779,6 +776,7 @@ function summarizeSeriesPoint({
     yPixel: Number.isFinite(yPixel) ? yPixel : null,
     markerPoints,
     ...(pointLabelAnchors && { pointLabelAnchors }),
+    ...(interpolation && { sampling: 'interpolate' }),
   };
 }
 
@@ -1408,13 +1406,11 @@ export function useHoverReadoutDebug({
           ignoreMissingX: pointLabelMode,
         });
 
-        seriesData.forEach((datum, dataIndex) => {
-          const summary = summarizeSeriesPoint({
+        const summarizePoint = (sample) =>
+          summarizeSeriesPoint({
             accessors,
             axisKeys,
             seriesUnits,
-            dataIndex,
-            datum,
             hoverX: localX,
             hoverY: localY,
             rectWidth,
@@ -1424,6 +1420,12 @@ export function useHoverReadoutDebug({
             xScale,
             yScale,
             pointLabelBounds: pointLabelMode ? plotBounds : null,
+            ...sample,
+          });
+        seriesData.forEach((datum, dataIndex) => {
+          const summary = summarizePoint({
+            dataIndex,
+            datum,
             nearestXDistance: nearest?.xDistancePx ?? Infinity,
           });
 
@@ -1473,6 +1475,48 @@ export function useHoverReadoutDebug({
             nearest = summary;
           }
         });
+
+        if (
+          pointLabelMode &&
+          rawMode === 'interpolate' &&
+          supportsPointLabelInterpolation(series.type, xScale, yScale) &&
+          !(
+            nearest &&
+            (nearest.xPixel === localX ||
+              toComparable(nearest.values.x) ===
+                toComparable(resolvedHoverXValue))
+          )
+        ) {
+          const interpolation = findPointLabelInterpolation(
+            seriesData,
+            accessors.x,
+            resolvedHoverXValue,
+          );
+          const interpolated = interpolation
+            ? summarizePoint({ dataIndex: null, interpolation })
+            : null;
+          // Plain area whiskers are discrete marks, even when the band's
+          // edges interpolate at the guide. Keep each whisker's own sample x.
+          const whiskers =
+            nearest?.pointLabelAnchors
+              .filter(({ role }) => role === 'whiskers')
+              .map((point) => ({
+                ...point,
+                sampleX: nearest.values.x,
+                sampling: 'nearest',
+              })) ?? [];
+          nearest = interpolated
+            ? {
+                ...interpolated,
+                pointLabelAnchors: [
+                  ...interpolated.pointLabelAnchors,
+                  ...whiskers,
+                ],
+              }
+            : whiskers.length
+              ? { ...nearest, pointLabelAnchors: whiskers }
+              : null;
+        }
 
         if (!nearest) return null;
 

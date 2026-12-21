@@ -8,17 +8,19 @@ import {
 } from '../utilities/readoutHelpers.js';
 import { defaultOptions } from '../utilities/defaultOptions.js';
 
-function getPointLabelMarkers(summary, options) {
+function getPointLabelMarkers(summary, options, series) {
   const defaultFields = defaultOptions.readout.pointLabels.fields;
   return (summary.pointLabelAnchors ?? [])
     .filter(
       ({ role }) => options.pointLabels?.fields?.[role] ?? defaultFields[role],
     )
     .map((entry) => {
+      const override = series.pointLabelLabels?.[entry.key];
+      const label = typeof override === 'string' ? override : entry.label;
       const valueText = formatReadoutEntryValue(
         summary,
-        entry,
-        entry.label ? 'detail' : 'row',
+        { ...entry, label },
+        label ? 'detail' : 'row',
         options,
       );
       return {
@@ -27,7 +29,9 @@ function getPointLabelMarkers(summary, options) {
         yPixel: entry.yPixel,
         fieldKey: entry.key,
         role: entry.role,
-        text: entry.label ? `${entry.label}: ${valueText}` : valueText,
+        text: label ? `${label}: ${valueText}` : valueText,
+        sampleX: entry.sampleX ?? summary.sampleX ?? summary.values?.x,
+        sampling: entry.sampling ?? summary.sampling ?? 'nearest',
       };
     });
 }
@@ -77,6 +81,7 @@ export function buildReadoutModel({
     const status = summary.status || 'available';
     const isAvailable = status === 'available';
     const isInterpolated =
+      (isAvailable && pointLabelMode && summary.sampling === 'interpolate') ||
       (isAvailable && summary.seriesType === 'heatmap') ||
       (isAvailable &&
         summary.seriesType === 'contourGrid' &&
@@ -114,7 +119,7 @@ export function buildReadoutModel({
       markerPoints: !isAvailable
         ? []
         : pointLabelMode
-          ? getPointLabelMarkers(summary, options)
+          ? getPointLabelMarkers(summary, options, config)
           : summary.markerPoints || [],
     };
   });

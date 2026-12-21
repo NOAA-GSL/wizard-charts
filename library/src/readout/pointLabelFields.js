@@ -21,7 +21,7 @@ export function supportsPointLabels(series) {
   }
 }
 
-function getFields(series, accessors, datum, values) {
+function getFields(series, accessors, read, values) {
   if (series.type === 'boxPlot') {
     const hasBox = isPointLabelValue(values.q1) && isPointLabelValue(values.q3);
     return [
@@ -29,7 +29,7 @@ function getFields(series, accessors, datum, values) {
         key: 'median',
         role: 'median',
         label: 'Median',
-        value: accessors.medianYKey?.(datum),
+        value: read(accessors.medianYKey),
       },
       ...(hasBox
         ? [
@@ -37,13 +37,13 @@ function getFields(series, accessors, datum, values) {
               key: 'q1',
               role: 'bounds',
               label: 'Q1',
-              value: accessors.q1YKey?.(datum),
+              value: read(accessors.q1YKey),
             },
             {
               key: 'q3',
               role: 'bounds',
               label: 'Q3',
-              value: accessors.q3YKey?.(datum),
+              value: read(accessors.q3YKey),
             },
             { key: 'min', role: 'whiskers', label: 'Min', value: values.min },
             { key: 'max', role: 'whiskers', label: 'Max', value: values.max },
@@ -64,7 +64,7 @@ function getFields(series, accessors, datum, values) {
         ...center,
         role: hasMedian ? 'median' : 'value',
         label: hasMedian ? center.label : null,
-        value: hasMedian ? accessors.medianYKey(datum) : values.y,
+        value: hasMedian ? read(accessors.medianYKey) : values.y,
       },
       ...(accessors.q1YKey ? [{ ...lower, role: 'bounds' }] : []),
       ...(accessors.q3YKey ? [{ ...upper, role: 'bounds' }] : []),
@@ -93,14 +93,14 @@ function getFields(series, accessors, datum, values) {
 export function getPointLabelAnchors({
   series,
   accessors,
-  datum,
+  read,
   values,
   xPixel,
   yScale,
   bounds,
 }) {
   const seen = new Set();
-  return getFields(series, accessors, datum, values).flatMap((field, index) => {
+  return getFields(series, accessors, read, values).flatMap((field, index) => {
     if (!isPointLabelValue(field.value)) return [];
     const yPixel = yScale(Number(field.value));
     if (

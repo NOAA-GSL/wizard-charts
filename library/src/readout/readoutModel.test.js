@@ -5,7 +5,7 @@ import { createServer } from 'vite';
 import react from '@vitejs/plugin-react';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { scaleLinear, scaleTime } from 'd3';
+import { scaleLinear, scaleLog, scaleTime } from 'd3';
 import { buildReadoutModel, placeReadout } from './readoutModel.js';
 import {
   getSeriesXAvailability,
@@ -224,6 +224,7 @@ describe('series readout participation uses the shared sampler and renderer', ()
         medianYKey: 'median',
         minYKey: 'min',
         maxYKey: 'max',
+        pointLabelLabels: { q1: '25%', median: '50%', q3: '75%' },
         data: [{ x: 10, q1: 5, q3: 10, median: 7, min: 0, max: null }],
       },
       { type: 'area', data: [{ x: 7, y: 8 }] },
@@ -265,12 +266,17 @@ describe('series readout participation uses the shared sampler and renderer', ()
     );
     assert.match(boxMarkup, new RegExp(`x1="${model.rows[0].xPixel}"`));
     assert.deepEqual(
+      model.rows[0].markerPoints.map(({ text }) => text),
+      ['50%: 7', '25%: 5', '75%: 10', 'Min: 0'],
+    );
+    assert.deepEqual(
       model.rows[1].markerPoints.map(({ text }) => text),
       ['8'],
     );
     assert.deepEqual(hidden.rows[0].markerPoints, []);
     assert.equal(hidden.rows[0].sampleX, model.rows[0].sampleX);
     assert.doesNotMatch(markup, /data-field="max"/);
+    assert.doesNotMatch(markup, /wizard-charts-point-label-leader/);
   });
 
   test('point label visibility does not disable sampled state or its markers', () => {
@@ -319,6 +325,7 @@ describe('series readout participation uses the shared sampler and renderer', ()
         type: 'bar',
         alignment: 'right',
         paddingFactor: 0.2,
+        readoutSamplingMode: 'interpolate',
         data: [
           { x: 2, y: 1 },
           { x: 8, y: 8 },
@@ -338,6 +345,159 @@ describe('series readout participation uses the shared sampler and renderer', ()
     );
     assert.equal(model.rows[1].markerPoints[0].xPixel, 26);
     assert.equal(model.rows[1].markerPoints[0].yPixel, 90);
+    assert.equal(model.rows[1].markerPoints[0].sampling, 'nearest');
+  });
+
+  test.each(['line', 'circle'])(
+    'opted-in %s labels interpolate time samples on a reversed secondary axis',
+    (type) => {
+      const time = (hour) => new Date(Date.UTC(2026, 0, 1, hour));
+      const x2Scale = scaleTime()
+        .domain([time(0), time(12)])
+        .range([100, 0]);
+      const points = [
+        { x: time(2), y: 1 },
+        { x: time(6), y: 7 },
+      ];
+      const series = [
+        {
+          type,
+          isSecondaryXAxis: true,
+          readoutSamplingMode: 'interpolate',
+          data: points,
+        },
+        { type, isSecondaryXAxis: true, data: points },
+      ];
+      const options = { presentation: 'pointLabels' };
+      const { model } = sample(series, { x2Scale, xValue: time(4), options });
+      const [interpolated, nearest] = model.rows;
+      assert.equal(interpolated.sampleX, time(4).toISOString());
+      assert.equal(interpolated.sampling, 'interpolate');
+      assert.equal(interpolated.dataIndex, null);
+      assert.equal(interpolated.datum, null);
+      assert.equal(interpolated.values.y, 4);
+      assert.equal(interpolated.markerPoints[0].xPixel, x2Scale(time(4)));
+      assert.equal(interpolated.markerPoints[0].yPixel, 60);
+      assert.equal(nearest.sampling, 'nearest');
+
+      const { model: exact } = sample(series, {
+        x2Scale,
+        xValue: time(6),
+        options,
+      });
+      assert.equal(exact.rows[0].sampling, 'nearest');
+      assert.equal(exact.rows[0].dataIndex, 1);
+      assert.equal(exact.rows[0].datum.y, 7);
+    },
+  );
+
+  test('interpolation draws visible results even when neither endpoint is in the viewport', () => {
+    const series = [
+      {
+        type: 'line',
+        readoutSamplingMode: 'interpolate',
+        data: [
+          { x: 0, y: 0 },
+          { x: 10, y: 10 },
+        ],
+      },
+    ];
+    const { model } = sample(series, {
+      xScale: scaleLinear().domain([4, 6]).range([0, 100]),
+      xValue: 5,
+      options: { presentation: 'pointLabels' },
+    });
+    assert.equal(model.rows[0].values.y, 5);
+    assert.equal(model.rows[0].markerPoints[0].sampling, 'interpolate');
+  });
+
+  test('interpolation does not extrapolate or fill missing data, and log axes stay nearest', () => {
+    const series = [
+      {
+        type: 'line',
+        readoutSamplingMode: 'interpolate',
+        data: [
+          { x: 2, y: 0 },
+          { x: 4, y: null },
+          { x: 8, y: 8 },
+        ],
+      },
+    ];
+    const options = {
+      presentation: 'pointLabels',
+      xEligibility: 'anyDistance',
+    };
+    for (const xValue of [1, 3, 4, 6, 9]) {
+      const { model } = sample(series, { xValue, options });
+      assert.equal(model, null);
+    }
+
+    const { model } = sample(series, {
+      xValue: 3,
+      xScale: scaleLog().domain([1, 10]).range([0, 100]),
+      options,
+    });
+    assert.equal(model.rows[0].sampleX, 2);
+    assert.equal(model.rows[0].markerPoints[0].text, '0');
+  });
+
+  test('area bands interpolate only valid fields and keep whiskers on their own samples', () => {
+    const series = [
+      {
+        type: 'area',
+        readoutSamplingMode: 'interpolate',
+        q1YKey: 'q1',
+        q3YKey: 'q3',
+        medianYKey: 'median',
+        minYKey: 'min',
+        maxYKey: 'max',
+        data: [
+          { x: 2, q1: 3, q3: 5, median: 4, min: 2, max: 6 },
+          { x: 6, q1: 5, q3: 7, median: 6, min: 3, max: 8 },
+        ],
+      },
+      {
+        type: 'areaStacked',
+        readoutSamplingMode: 'interpolate',
+        bands: [
+          { lowerKey: 'p10', upperKey: 'p90' },
+          { lowerKey: 'p25', upperKey: 'p75' },
+        ],
+        medianKey: 'p50',
+        data: [
+          { x: 2, p10: 1, p90: 7, p25: 2, p75: 6, p50: 4 },
+          { x: 6, p10: 3, p90: 9, p25: null, p75: 8, p50: 6 },
+        ],
+      },
+    ];
+    const { model } = sample(series, {
+      xValue: 4,
+      options: {
+        presentation: 'pointLabels',
+        pointLabels: { fields: { bounds: true, whiskers: true } },
+      },
+    });
+
+    const [area, stacked] = model.rows;
+    assert.deepEqual(
+      area.markerPoints.map(({ text, sampleX, xPixel, sampling }) => [
+        text,
+        sampleX,
+        xPixel,
+        sampling,
+      ]),
+      [
+        ['Median: 5', 4, 40, 'interpolate'],
+        ['Q1: 4', 4, 40, 'interpolate'],
+        ['Q3: 6', 4, 40, 'interpolate'],
+        ['Min: 2', 2, 20, 'nearest'],
+        ['Max: 6', 2, 20, 'nearest'],
+      ],
+    );
+    assert.deepEqual(
+      stacked.markerPoints.map(({ text }) => text),
+      ['Median: 5', 'p10: 2', 'p90: 8'],
+    );
   });
 
   for (const snapTo of [undefined, 'none', 'unsupported']) {
