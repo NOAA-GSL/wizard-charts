@@ -787,9 +787,10 @@ readout: {
   `boxPlotFields` and `areaFields` lists do not control SVG label visibility.
 - Labels stay beside their own x anchors. Only labels with the same sample x,
   axis, and rendered x share a column; labels can flip sides near the plot edge.
-  Crowded labels in a column share the vertical adjustment while keeping their
-  top-to-bottom order. In `'nudge'` mode, a crowded stack can shift together to
-  stay clear of labels at other x positions.
+  In `'nudge'` mode, labels whose boxes overlap horizontally share vertical
+  spacing across columns and series. Placement follows the plotted y positions,
+  so an interpolated line value can move between box percentiles as you hover
+  without being aligned to the box's x anchor.
   `pointLabels.collisionFallback` controls vertical collision handling:
   - `'omit'` (default) tries small vertical nudges, then drops labels that still
     collide. Values, means, and medians take priority over bounds and whiskers.

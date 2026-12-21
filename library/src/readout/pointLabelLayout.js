@@ -64,7 +64,7 @@ function moveVertically(label, top) {
   };
 }
 
-function packColumn(labels, minGap, allowOverlap) {
+function packColumn(labels, minGap) {
   if (labels.length < 2) return [labels];
   const ordered = [...labels].sort(
     (a, b) => a.yPixel - b.yPixel || byPriority(a, b),
@@ -83,7 +83,6 @@ function packColumn(labels, minGap, allowOverlap) {
   });
 
   // Every earlier center needs room for the requested gaps before this one.
-  // For Nudge, use the largest fraction of the center spacing that fits.
   let spacing = 1;
   for (const [index, slot] of slots.entries()) {
     for (let previous = 0; previous < index; previous++) {
@@ -94,8 +93,7 @@ function packColumn(labels, minGap, allowOverlap) {
       );
     }
   }
-  if (spacing < 0 || (!allowOverlap && spacing < 1 - EPSILON))
-    return ordered.map((label) => [label]);
+  if (spacing < 1 - EPSILON) return ordered.map((label) => [label]);
 
   // Subtract the required spacing so that crowded neighbors can be pooled
   // into one block. Midpoint placement shares the displacement at both ends.
@@ -183,42 +181,137 @@ function bestShift(run, obstacles, minGap, min, max, preferred = 0) {
   return best;
 }
 
-function nudgeRuns(columns, minGap) {
-  const runs = columns.flatMap((column) =>
-    column.map((labels, index) => ({
-      labels,
-      previous: column[index - 1],
-      next: column[index + 1],
-    })),
-  );
-  // Give individual labels a chance to move before shifting a whole run.
-  runs.sort((a, b) => a.labels.length - b.labels.length);
-  for (const run of runs) {
-    const { labels, previous, next } = run;
-    let min = Math.max(...labels.map((label) => label.minTop - label.box.top));
-    let max = Math.min(...labels.map((label) => label.maxTop - label.box.top));
-    if (previous)
-      min = Math.max(
-        min,
-        Math.min(0, previous.at(-1).box.bottom + minGap - labels[0].box.top),
-      );
-    if (next)
-      max = Math.min(
-        max,
-        Math.max(0, next[0].box.top - minGap - labels.at(-1).box.bottom),
-      );
-    if (min === max) continue;
+function collisionGroups(labels, minGap) {
+  const nodes = [...labels]
+    .sort((a, b) => a.yPixel - b.yPixel || byPriority(a, b))
+    .map((label, index) => {
+      const half = label.height / 2;
+      return {
+        label,
+        index,
+        preferred: label.preferredTop + half,
+        min: label.minTop + half,
+        max: label.maxTop + half,
+        incoming: [],
+        outgoing: [],
+      };
+    });
 
-    const obstacles = runs.flatMap((other) =>
-      other === run ? [] : other.labels,
-    );
-    const { shift } = bestShift(labels, obstacles, minGap, min, max);
-    if (shift !== 0)
-      labels.forEach((label, index) => {
-        labels[index] = moveVertically(label, label.box.top + shift);
-      });
+  for (const [index, above] of nodes.entries()) {
+    const { box, height } = above.label;
+    for (let next = index + 1; next < nodes.length; next++) {
+      const below = nodes[next];
+      const other = below.label.box;
+      const spacing = (height + below.label.height) / 2 + minGap;
+      if (
+        box.right <= other.left ||
+        other.right <= box.left ||
+        above.max + spacing <= below.min
+      )
+        continue;
+
+      const pair = { above, below, spacing, floor: 0 };
+      above.outgoing.push(pair);
+      below.incoming.push(pair);
+    }
   }
-  return runs.flatMap(({ labels }) => labels);
+
+  // A cramped stack should not reduce spacing in an independent stack.
+  const pending = new Set(nodes);
+  const groups = [];
+  for (const first of nodes) {
+    if (!pending.delete(first)) continue;
+    const group = [first];
+    for (const node of group) {
+      for (const { above } of node.incoming)
+        if (pending.delete(above)) group.push(above);
+      for (const { below } of node.outgoing)
+        if (pending.delete(below)) group.push(below);
+    }
+    groups.push(group.sort((a, b) => a.index - b.index));
+  }
+  return groups;
+}
+
+function separation({ spacing, floor }, fraction) {
+  return floor + (spacing - floor) * fraction;
+}
+
+function fitsInOrder(group, fraction, drift) {
+  for (const node of group) {
+    let earliest = Math.max(node.min, node.preferred - drift);
+    const limit = Math.min(node.max, node.preferred + drift);
+    for (const pair of node.incoming)
+      earliest = Math.max(
+        earliest,
+        pair.above.earliest + separation(pair, fraction),
+      );
+    if (earliest > limit + EPSILON) return false;
+    node.earliest = Math.min(earliest, limit);
+  }
+  return true;
+}
+
+function leastAdjustment(max, fits) {
+  let min = 0;
+  for (let i = 0; i < 32 && max - min > EPSILON; i++) {
+    const middle = (min + max) / 2;
+    if (fits(middle)) max = middle;
+    else min = middle;
+  }
+  return max;
+}
+
+function packCollisionGroup(group) {
+  if (group.length === 1 || fitsInOrder(group, 1, 0))
+    return group.map(({ label }) => label);
+
+  const budget = group.reduce(
+    (max, node) =>
+      Math.max(max, node.preferred - node.min, node.max - node.preferred),
+    0,
+  );
+  let fraction = 1;
+  if (!fitsInOrder(group, 1, budget)) {
+    if (!fitsInOrder(group, 0, budget)) {
+      // Edge clamping can reverse two centers before nudging even starts.
+      for (const node of group)
+        for (const pair of node.incoming)
+          pair.floor = Math.min(0, node.preferred - pair.above.preferred);
+    }
+    fraction -= leastAdjustment(1, (loss) =>
+      fitsInOrder(group, 1 - loss, budget),
+    );
+  }
+  const drift = leastAdjustment(budget, (limit) =>
+    fitsInOrder(group, fraction, limit),
+  );
+
+  // Find how far each center can go without crowding a later label. Then
+  // choose the closest available position to its point in the forward pass.
+  for (let index = group.length - 1; index >= 0; index--) {
+    const node = group[index];
+    node.latest = Math.min(node.max, node.preferred + drift);
+    for (const pair of node.outgoing)
+      node.latest = Math.min(
+        node.latest,
+        pair.below.latest - separation(pair, fraction),
+      );
+  }
+  return group.map((node) => {
+    let earliest = Math.max(node.min, node.preferred - drift);
+    for (const pair of node.incoming)
+      earliest = Math.max(
+        earliest,
+        pair.above.center + separation(pair, fraction),
+      );
+    node.center = clamp(node.preferred, earliest, node.latest);
+    const { label } = node;
+    return moveVertically(
+      label,
+      clamp(node.center - label.height / 2, label.minTop, label.maxTop),
+    );
+  });
 }
 
 function omitCollisions(labels, minGap) {
@@ -268,7 +361,18 @@ export function layoutPointLabels(
   const preferred = preferredBoxes(fitting, bounds, offset, drift).sort(
     byPriority,
   );
-  if (collisionFallback === 'overlap') return preferred.reverse();
+  if (
+    collisionFallback === 'overlap' ||
+    (collisionFallback === 'nudge' && drift === 0)
+  )
+    return preferred.reverse();
+
+  if (collisionFallback === 'nudge') {
+    return collisionGroups(preferred, gap)
+      .flatMap(packCollisionGroup)
+      .sort(byPriority)
+      .reverse();
+  }
 
   const columns = new Map();
   for (const label of preferred) {
@@ -276,14 +380,8 @@ export function layoutPointLabels(
     if (column) column.push(label);
     else columns.set(label.column, [label]);
   }
-  const allowOverlap = collisionFallback === 'nudge';
-  const packed = [...columns.values()].map((column) =>
-    packColumn(column, gap, allowOverlap),
-  );
-  const placed = allowOverlap
-    ? nudgeRuns(packed, gap).sort(byPriority)
-    : omitCollisions(packed.flat(2), gap);
+  const packed = [...columns.values()].map((column) => packColumn(column, gap));
 
   // Paint primary values last so they stay readable when labels overlap.
-  return placed.reverse();
+  return omitCollisions(packed.flat(2), gap).reverse();
 }

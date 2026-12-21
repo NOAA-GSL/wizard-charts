@@ -95,7 +95,9 @@ test('omit, overlap, and nudge handle impossible collisions differently', () => 
   expect(overlap.map(({ id }) => id)).toEqual([0, 2, 1]);
   expect(nudge.map(({ id }) => id)).toEqual([0, 2, 1]);
   expect(overlap.every(({ box }) => box.top === omitted[0].box.top)).toBe(true);
-  expect(nudge.map(({ box }) => box.top)).toEqual([27, 13.5, 0]);
+  [27, 13.5, 0].forEach((top, index) =>
+    expect(nudge[index].box.top).toBeCloseTo(top),
+  );
   expectContained(nudge, bounds);
 });
 
@@ -116,12 +118,14 @@ test('packs five same-x labels with balanced drift and leaves clear neighbors un
 
   expect(spaced).toHaveLength(points.length);
   expectContained(spaced, bounds);
-  expect(spaced.slice(0, 5).map(center)).toEqual([66.5, 82, 100, 118, 133.5]);
+  [66.5, 82, 100, 118, 133.5].forEach((y, index) =>
+    expect(center(spaced[index])).toBeCloseTo(y),
+  );
   expect(spaced[5].box).toEqual(tight[5].box);
   expect(center(spaced[5])).toBe(175);
   for (let index = 1; index < 5; index++) {
-    expect(spaced[index].box.top - spaced[index - 1].box.bottom).toBe(2);
-    expect(tight[index].box.top - tight[index - 1].box.bottom).toBe(0);
+    expect(spaced[index].box.top - spaced[index - 1].box.bottom).toBeCloseTo(2);
+    expect(tight[index].box.top - tight[index - 1].box.bottom).toBeCloseTo(0);
   }
 });
 
@@ -139,7 +143,9 @@ test('compresses within the drift budget instead of omitting colliding labels at
 
   expect(nudged).toHaveLength(3);
   expectContained(nudged, bounds);
-  expect(nudged.map(center)).toEqual([35.5, 31.5, 27.5]);
+  [35.5, 31.5, 27.5].forEach((y, index) =>
+    expect(center(nudged[index])).toBeCloseTo(y),
+  );
   for (const label of nudged) {
     const original = preferred.find(({ id }) => id === label.id);
     expect(Math.abs(center(label) - center(original))).toBeLessThanOrEqual(8);
@@ -157,31 +163,68 @@ test('compresses within the drift budget instead of omitting colliding labels at
   );
 });
 
-test('keeps a crowded run balanced when labels with other x anchors get in the way', () => {
+test('restacks a line and circle with box percentiles as the line crosses the median', () => {
   const bounds = { left: 0, top: 0, right: 240, bottom: 210 };
-  const boxPoints = [90, 95, 100, 105, 110].map((yPixel, index) =>
-    point(index, 120, yPixel, { role: index === 2 ? 'median' : 'bounds' }),
+  const boxPoints = [80, 90, 100, 110, 120].map((yPixel, index) =>
+    point(index, 120, yPixel, {
+      height: 11,
+      role: index === 2 ? 'median' : 'bounds',
+    }),
   );
-  const neighbor = point(5, 126, 85);
-  const layout = (points) =>
-    layoutPointLabels(points, bounds, {
-      collisionFallback: 'nudge',
-      minGap: 2,
-      maxDrift: 24,
-    }).sort((a, b) => a.id - b.id);
-  const isolated = layout(boxPoints);
-  const mixed = layout([...boxPoints, neighbor]);
+  const circle = point(6, 116, 113, { height: 12, seriesIndex: 2 });
+  const frames = [
+    { meanY: 105, topToBottom: [0, 1, 2, 5, 3, 6, 4] },
+    { meanY: 95, topToBottom: [0, 1, 5, 2, 3, 6, 4] },
+  ];
 
-  expect(mixed).toHaveLength(6);
-  expectContained(mixed, bounds);
-  expect(center(mixed[5])).toBeLessThan(neighbor.yPixel);
-  expect(mixed[5].box.left).not.toBe(mixed[0].box.left);
-  for (let index = 0; index < boxPoints.length; index++) {
-    expect(center(mixed[index]) - center(isolated[index])).toBeCloseTo(
-      center(mixed[0]) - center(isolated[0]),
-    );
-    expect(
-      Math.abs(center(mixed[index]) - boxPoints[index].yPixel),
-    ).toBeLessThanOrEqual(24);
+  for (const { meanY, topToBottom } of frames) {
+    const mean = point(5, 126, meanY, {
+      height: 14,
+      role: 'mean',
+      seriesIndex: 1,
+    });
+    const points = [...boxPoints, mean, circle];
+    const preferred = layoutPointLabels(points, bounds, {
+      collisionFallback: 'overlap',
+    });
+    const placed = layoutPointLabels(points, bounds, {
+      collisionFallback: 'nudge',
+      minGap: 1,
+      maxDrift: 24,
+    }).sort((a, b) => center(a) - center(b));
+
+    expect(placed.map(({ id }) => id)).toEqual(topToBottom);
+    expectContained(placed, bounds);
+    for (const [index, label] of placed.entries()) {
+      const original = preferred.find(({ id }) => id === label.id);
+      expect(label.box.left).toBe(original.box.left);
+      expect(label.box.right).toBe(original.box.right);
+      expect(Math.abs(center(label) - center(original))).toBeLessThanOrEqual(
+        24,
+      );
+      if (index > 0) {
+        expect(
+          label.box.top - placed[index - 1].box.bottom,
+        ).toBeGreaterThanOrEqual(1 - 1e-5);
+      }
+    }
   }
+});
+
+test('does not separate labels horizontally clear of one another even if both collide with a third', () => {
+  const bounds = { left: 0, top: 0, right: 240, bottom: 210 };
+  const labels = layoutPointLabels(
+    [
+      point(0, 30, 70, { width: 40 }),
+      point(1, 60, 75, { width: 55 }),
+      point(2, 104, 70, { width: 45 }),
+    ],
+    bounds,
+    { collisionFallback: 'nudge', minGap: 1 },
+  ).sort((a, b) => a.id - b.id);
+
+  expect(labels).toHaveLength(3);
+  expect(center(labels[0])).toBeCloseTo(center(labels[2]));
+  expect(labels[1].box.top - labels[0].box.bottom).toBeCloseTo(1);
+  expect(labels[1].box.top - labels[2].box.bottom).toBeCloseTo(1);
 });

@@ -213,8 +213,9 @@ export default function PointLabelsDemo() {
       <h2>Point labels</h2>
       <p>
         Pin 10:30Z to compare interpolation with the nearest visible samples.
-        Try 23:00Z in the narrow charts to compare the collision policies and
-        adjust the label gap and drift.
+        With interpolation and Nudge on, compare 17:45Z and 23:00Z to see the
+        mean move between different box percentiles. Try the narrow charts to
+        compare collision policies.
       </p>
       <div className="readout-demo-controls">
         <label>
@@ -299,6 +300,9 @@ export default function PointLabelsDemo() {
         ))}
         <button type="button" onClick={() => pin(10.5)}>
           Pin 10:30Z
+        </button>
+        <button type="button" onClick={() => pin(17.75)}>
+          Pin 17:45Z
         </button>
         <button type="button" onClick={() => pin(23)}>
           Pin 23:00Z

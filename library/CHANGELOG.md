@@ -13,7 +13,7 @@ All notable user-facing changes to this package are documented in this file.
 ### Changed
 
 - SVG point labels stay beside their x anchors without leader lines. Use `omit` to nudge and hide unresolved collisions, `overlap` to draw at the anchor without nudging, or `nudge` to reduce collisions without hiding labels that still overlap.
-- Crowded point labels sharing an x anchor now share the vertical adjustment instead of moving one at a time.
+- Nudge shares vertical spacing between colliding point labels, even across plot series and sampled x values. The stack follows the plotted y positions without moving x anchors or markers.
 - `readout.snapTo: 'nearestXPoint'` shows one row per eligible series at the exact snapped x-value on the same axis. Repeated x-values within a series still use the first visible sample.
 
 ### Fixed
