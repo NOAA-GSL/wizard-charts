@@ -2,6 +2,7 @@ import { Link, Route, Switch, useLocation } from 'wouter';
 import MainDemo from './components/MainDemo';
 import TestingPlayground from './components/TestingPlayground';
 import ReadoutDemo from './components/ReadoutDemo';
+import PointLabelsDemo from './components/PointLabelsDemo';
 import Cdf from './components/Cdf';
 import TextPlotDemo from './components/TextPlotDemo';
 
@@ -34,6 +35,13 @@ function App() {
           Readouts
         </Link>
         <Link
+          href="/point-labels"
+          className={`nav-link ${location === '/point-labels' ? 'active' : ''}`}
+          aria-current={location === '/point-labels' ? 'page' : undefined}
+        >
+          Point Labels
+        </Link>
+        <Link
           href="/cdf"
           className={`nav-link ${location === '/cdf' ? 'active' : ''}`}
           aria-current={location === '/cdf' ? 'page' : undefined}
@@ -53,6 +61,7 @@ function App() {
         <Route path="/" component={MainDemo} />
         <Route path="/testing-playground" component={TestingPlayground} />
         <Route path="/readouts" component={ReadoutDemo} />
+        <Route path="/point-labels" component={PointLabelsDemo} />
         <Route path="/cdf" component={Cdf} />
         <Route path="/text-plots" component={TextPlotDemo} />
         <Route>404: Page not found</Route>

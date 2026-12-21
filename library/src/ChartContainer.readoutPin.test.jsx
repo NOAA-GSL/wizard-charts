@@ -74,7 +74,7 @@ function mountCharts(configs, beforeMount) {
   let groupController;
 
   function TestChart({ config, mounted }) {
-    const { name, data, width, timeAxis } = config;
+    const { name, data, width, timeAxis, readout } = config;
     const { controller } = useChartController();
     useLayoutEffect(() => {
       controllers[name] = controller;
@@ -98,6 +98,7 @@ function mountCharts(configs, beforeMount) {
             hoverMode: timeAxis ? 'global' : 'local',
             showTooltip: false,
             snapTo: timeAxis ? 'nearestPoint' : 'none',
+            ...readout,
           },
         }}
       />
@@ -216,6 +217,59 @@ describe('programmatic readout pins', () => {
     act(() => local.resetZoom());
     expect(local.getReadoutState().xValue).toBe(0);
     expect(guide('local').getAttribute('x1')).toBe('20');
+  });
+
+  test('linked point labels follow the same hover or pin and keep their own samples', async () => {
+    const readout = { presentation: 'pointLabels' };
+    const charts = [
+      { name: 'first', data: timeData, width: 280, timeAxis: 'x', readout },
+      {
+        name: 'second',
+        data: [
+          { time: dateAt(2), value: 30 },
+          { time: dateAt(8), value: 75 },
+        ],
+        width: 380,
+        timeAxis: 'x2',
+        readout,
+      },
+    ];
+    const { controllers, groupController, guide } = mountCharts(charts);
+    const first = host.querySelector('.first');
+
+    const hoverAt = (clientX) =>
+      act(async () => {
+        first.dispatchEvent(
+          new MouseEvent('mousemove', { bubbles: true, clientX, clientY: 80 }),
+        );
+        await new Promise((resolve) => window.requestAnimationFrame(resolve));
+      });
+    await hoverAt(92);
+    expect(controllers.first.getReadoutState().rows[0].sampleX).toEqual(
+      dateAt(0),
+    );
+    expect(controllers.second.getReadoutState().rows[0].sampleX).toEqual(
+      dateAt(2),
+    );
+    expect(guide('first').getAttribute('x1')).toBe('92');
+    expect(Number(guide('second').getAttribute('x1'))).toBeCloseTo(76.6667);
+
+    const renderCount = Circle.mock.calls.length;
+    await hoverAt(176);
+    expect(controllers.second.getReadoutState().rows[0].sampleX).toEqual(
+      dateAt(8),
+    );
+    act(() => groupController.pinReadout(dateAt(7)));
+    expect(controllers.first.getReadoutState().rows[0].sampleX).toEqual(
+      dateAt(10),
+    );
+    expect(controllers.second.getReadoutState().rows[0].sampleX).toEqual(
+      dateAt(8),
+    );
+    expect(
+      host.querySelector('.second .wizard-charts-point-label').textContent,
+    ).toBe('75');
+    expect(Circle).toHaveBeenCalledTimes(renderCount);
   });
 
   test('ignores pointer changes until cleared, then uses the current hover', async () => {

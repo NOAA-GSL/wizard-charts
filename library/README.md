@@ -277,6 +277,7 @@ All column arrays must be the same length.
     },
   },
   readout: {
+    presentation: 'tooltip', // 'tooltip' | 'pointLabels'
     hoverMode: 'local',
     snapTo: 'none', // 'none' | 'nearestPoint' | 'nearestXPoint' | 'nearestYPoint'
     showVerticalLine: true,
@@ -718,6 +719,71 @@ For example, keep a reference curve visible without including it in the readout:
 
 - `'local'` (default): hover tracking is local to each chart and does not require any wrapper.
 - `'global'`: charts synchronize hover readout events through `HoverPointProvider`.
+
+### Point Labels
+
+Set `readout.presentation: 'pointLabels'` to label samples directly in the SVG
+instead of rendering the default or custom HTML tooltip. The default,
+`'tooltip'`, preserves existing behavior.
+
+Each visible, participating series selects its own nearest visible sample by
+horizontal plot distance, with ties resolved in series data order. The guide
+stays at the hovered or pinned x; text and markers are anchored at the actual
+sample positions. This works in local and global mode, including with
+programmatic pins and secondary axes. `snapTo` does not apply to point labels.
+Continuous axes honor `xEligibility`, including the rendered span of a box
+plot. The eligibility tolerance extends a series' endpoints; it does not cap
+distance within its extent. The controller's readout model still exposes each
+row's `sampleX` and sampled data.
+
+```js
+readout: {
+  presentation: 'pointLabels',
+  hoverMode: 'global',
+  pointLabels: {
+    show: true,
+    fields: {
+      value: true,
+      mean: true,
+      median: true,
+      bounds: showBoxOrBandBounds,
+      whiskers: showWhiskers,
+    },
+    font: { fontFamily: 'inherit', fontSize: 12, fontWeight: 400 },
+    styles: { median: { fontWeight: 700 }, whiskers: { fontSize: 10 } },
+    collisionFallback: 'omit',
+  },
+}
+```
+
+- Scalar `line`, `circle`, and `bar` series label their y values; set
+  `series.readoutRole: 'mean'` for a series that represents an existing mean.
+  `boxPlot`, `area`, and `areaStacked` can label their configured median and
+  bounds. `whiskers` applies only to actual min/max endpoints on box plots
+  and plain areas. Bounds and whiskers default to off; values, means, and
+  medians default to on. Missing or invalid fields are ignored. Cumulative
+  stacked bars, grids, and wind barbs remain supported in tooltip mode only.
+- Point labels reuse readout precision, units, and `valueFormatter`.
+  `pointLabels.font` accepts `fontFamily`, `fontSize`, `fontWeight`, `fontColor`,
+  `haloColor`, and `haloWidth`. `styles` overrides these by role and then by
+  field ID (for example `bounds` and then `p90`). The tooltip-only
+  `boxPlotFields` and `areaFields` lists do not control SVG label visibility.
+- The layout keeps isolated labels near their samples. It tries moving
+  crowded stacks within the plot and draws short leaders for displaced labels.
+  When labels still do not fit, `'omit'` (default) prioritizes values, means,
+  and medians over bounds and whiskers. `'overlap'` places any remaining labels
+  at the tested positions with the least overlap. A label that is larger than
+  the plot is not drawn under either policy. Neither policy changes the sampled
+  values or their markers.
+- `pointLabels.show: false` hides only the text and leaders. Field switches hide
+  the corresponding labels and readout markers. `showVerticalLine` and
+  `showPointMarkers` remain independent. `showTooltip` controls only the HTML
+  tooltip and has no effect in point-label mode.
+
+The **Point Labels** demo includes different valid-time cadences, field
+switches, linked charts, and a narrow preset for comparing collision policies.
+
+### Tooltip Point Snapping
 
 `options.readout.snapTo` controls readout point selection and positioning:
 
@@ -1176,6 +1242,10 @@ Each row contains:
 
 Axis-only snapping changes point selection, not the row's `distancePx`, which
 still measures the full point-to-pointer distance in plot pixels.
+
+In point-label mode, marker points also carry `fieldKey`, `role`, and formatted
+`text`. These are anchored at the sample and do not include the text displacement
+from collision handling.
 
 Consumers may ignore all formatted fields and use `values`, `entries`, or `datum`
 to build their own presentation. The public model is separate from debug payloads.

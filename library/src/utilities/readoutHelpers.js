@@ -582,6 +582,14 @@ function buildReadoutValueFormatterContext(
   };
 }
 
+export function formatReadoutEntryValue(summary, entry, variant, options) {
+  return formatReadoutNumber(
+    entry.value,
+    resolveReadoutValueFormatter(options),
+    buildReadoutValueFormatterContext(summary, entry, variant, options),
+  );
+}
+
 export function formatSeriesReadoutText(summary, readoutOptions = {}) {
   if (summary?.status && summary.status !== 'available') {
     return String(readoutOptions?.missingText ?? '---');
@@ -590,32 +598,13 @@ export function formatSeriesReadoutText(summary, readoutOptions = {}) {
   const entries = resolveSeriesReadoutEntries(summary, readoutOptions);
   if (!entries.length) return 'n/a';
 
-  const valueFormatter = resolveReadoutValueFormatter(readoutOptions);
-
-  if (entries.length === 1 && !entries[0].label) {
-    return formatReadoutNumber(
-      entries[0].value,
-      valueFormatter,
-      buildReadoutValueFormatterContext(
-        summary,
-        entries[0],
-        'row',
-        readoutOptions,
-      ),
-    );
-  }
-
   return entries
     .map((entry) => {
-      const valueText = formatReadoutNumber(
-        entry.value,
-        valueFormatter,
-        buildReadoutValueFormatterContext(
-          summary,
-          entry,
-          'row',
-          readoutOptions,
-        ),
+      const valueText = formatReadoutEntryValue(
+        summary,
+        entry,
+        'row',
+        readoutOptions,
       );
       return entry.label ? `${entry.label}: ${valueText}` : valueText;
     })
@@ -635,7 +624,6 @@ export function resolveSeriesReadoutDetailLines(summary, readoutOptions = {}) {
   }
 
   const entries = resolveSeriesReadoutEntries(summary, readoutOptions);
-  const valueFormatter = resolveReadoutValueFormatter(readoutOptions);
 
   return entries
     .filter((entry) => entry?.label && Number.isFinite(Number(entry?.value)))
@@ -646,15 +634,11 @@ export function resolveSeriesReadoutDetailLines(summary, readoutOptions = {}) {
         const normalizedDir = Math.round(((direction % 360) + 360) % 360);
         text = `${normalizedDir}°`;
       } else {
-        text = formatReadoutNumber(
-          entry.value,
-          valueFormatter,
-          buildReadoutValueFormatterContext(
-            summary,
-            entry,
-            'detail',
-            readoutOptions,
-          ),
+        text = formatReadoutEntryValue(
+          summary,
+          entry,
+          'detail',
+          readoutOptions,
         );
       }
       return {

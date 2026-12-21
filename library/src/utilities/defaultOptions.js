@@ -130,6 +130,7 @@ export const defaultOptions = {
     },
   },
   readout: {
+    presentation: 'tooltip', // 'tooltip' | 'pointLabels'
     hoverMode: 'local',
     snapTo: 'none', // 'none' | 'nearestPoint' | 'nearestXPoint' | 'nearestYPoint'
     showVerticalLine: true,
@@ -145,6 +146,26 @@ export const defaultOptions = {
       zIndex: 1000,
       className: '',
       sx: {},
+    },
+    pointLabels: {
+      show: true,
+      fields: {
+        value: true,
+        median: true,
+        mean: true,
+        bounds: false,
+        whiskers: false,
+      },
+      font: {
+        fontFamily: 'inherit',
+        fontSize: 12,
+        fontWeight: 400,
+        fontColor: 'currentColor',
+        haloColor: '#ffffff',
+        haloWidth: 3,
+      },
+      styles: {},
+      collisionFallback: 'omit', // 'omit' | 'overlap'
     },
     displayUnits: true,
     rowOrder: 'seriesIndex', // 'seriesIndex' | 'distance'
@@ -210,6 +231,7 @@ export const defaultSeriesOptions = {
   units: '',
   displayUnits: true,
   readoutPrecision: undefined,
+  readoutRole: undefined, // 'mean' for scalar point labels
   readoutXEligibility: undefined, // 'withinBounds' | 'withinTolerance' | 'anyDistance'
   readoutXTolerance: undefined, // data-domain units; Date/time axes use milliseconds
   // optional per-series dataset; falls back to root-level data when omitted

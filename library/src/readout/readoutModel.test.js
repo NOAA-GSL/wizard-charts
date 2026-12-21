@@ -151,6 +151,195 @@ describe('series readout participation uses the shared sampler and renderer', ()
     return { payload, model, markup, boxMarkup };
   }
 
+  test.each(['local', 'global'])(
+    'point labels sample mixed Date cadences independently in %s mode',
+    (mode) => {
+      const time = (hour) => new Date(Date.UTC(2026, 0, 1, hour));
+      const xScale = scaleTime()
+        .domain([time(0), time(12)])
+        .range([0, 100]);
+      const series = [
+        {
+          type: 'line',
+          data: [
+            { x: time(2), y: 3 },
+            { x: time(8), y: 0 },
+            { x: time(8), y: 8 },
+            { x: time(9), y: null },
+            { x: time(12), y: 80 },
+          ],
+        },
+        {
+          type: 'circle',
+          readoutRole: 'mean',
+          data: [
+            { x: time(5), y: 5 },
+            { x: time(10), y: 7 },
+            { x: time(12), y: 5 },
+          ],
+        },
+        { type: 'line', isVisible: false },
+        { type: 'circle', showInReadout: false },
+        { type: 'heatmap' },
+        { type: 'bar', stacked: true, isCumulative: true },
+      ];
+      const { model, markup } = sample(series, {
+        mode,
+        xValue: time(9),
+        xScale,
+        localY: 15,
+        options: { presentation: 'pointLabels', snapTo: 'nearestXPoint' },
+      });
+
+      assert.equal(model.anchor, undefined);
+      assert.equal(model.xValue, time(9).toISOString());
+      assert.deepEqual(
+        model.rows.map(({ sampleX, dataIndex }) => [sampleX, dataIndex]),
+        [
+          [time(8).toISOString(), 1],
+          [time(10).toISOString(), 1],
+        ],
+      );
+      assert.deepEqual(
+        model.rows.map(({ markerPoints }) => markerPoints[0].text),
+        ['0', 'Mean: 7'],
+      );
+      assert.match(markup, /data-field="y"[^>]*>0<\/text>/);
+      assert.match(markup, /data-field="mean"[^>]*>Mean: 7<\/text>/);
+    },
+  );
+
+  test('point labels use actual box and area fields and mapped axes without changing the sample on field toggles', () => {
+    const x2Scale = scaleLinear().domain([20, 0]).range([0, 100]);
+    const y2Scale = scaleLinear().domain([0, 20]).range([100, 0]);
+    const series = [
+      {
+        type: 'boxPlot',
+        isSecondaryXAxis: true,
+        isSecondaryYAxis: true,
+        alignment: 'right',
+        paddingFactor: 0.4,
+        q1YKey: 'q1',
+        q3YKey: 'q3',
+        medianYKey: 'median',
+        minYKey: 'min',
+        maxYKey: 'max',
+        data: [{ x: 10, q1: 5, q3: 10, median: 7, min: 0, max: null }],
+      },
+      { type: 'area', data: [{ x: 7, y: 8 }] },
+    ];
+    const { model, markup, boxMarkup } = sample(series, {
+      x2Scale,
+      y2Scale,
+      localX: 70,
+      xValue: 7,
+      options: {
+        presentation: 'pointLabels',
+        pointLabels: { fields: { bounds: true, whiskers: true } },
+      },
+    });
+    const { model: hidden } = sample(series, {
+      x2Scale,
+      y2Scale,
+      localX: 70,
+      xValue: 7,
+      options: {
+        presentation: 'pointLabels',
+        pointLabels: {
+          fields: { bounds: false, whiskers: false, median: false },
+        },
+      },
+    });
+
+    assert.deepEqual(
+      model.rows[0].markerPoints.map(({ fieldKey, yPixel }) => [
+        fieldKey,
+        yPixel,
+      ]),
+      [
+        ['median', 65],
+        ['q1', 75],
+        ['q3', 50],
+        ['min', 100],
+      ],
+    );
+    assert.match(boxMarkup, new RegExp(`x1="${model.rows[0].xPixel}"`));
+    assert.deepEqual(
+      model.rows[1].markerPoints.map(({ text }) => text),
+      ['8'],
+    );
+    assert.deepEqual(hidden.rows[0].markerPoints, []);
+    assert.equal(hidden.rows[0].sampleX, model.rows[0].sampleX);
+    assert.doesNotMatch(markup, /data-field="max"/);
+  });
+
+  test('point label visibility does not disable sampled state or its markers', () => {
+    const { model, markup } = sample([{ type: 'line' }], {
+      options: { presentation: 'pointLabels', pointLabels: { show: false } },
+    });
+    assert.equal(model.rows[0].sampleX, 2);
+    assert.match(markup, /<circle/);
+    assert.doesNotMatch(markup, /<text/);
+  });
+
+  test('missing x values do not extend point-label eligibility', () => {
+    const series = [
+      {
+        type: 'line',
+        data: [
+          { x: null, y: 1 },
+          { x: ' ', y: 1 },
+          { x: 4, y: 2 },
+          { x: 9, y: 3 },
+        ],
+      },
+    ];
+    const { model } = sample(series, {
+      xValue: 1,
+      options: { presentation: 'pointLabels', missingSeries: 'omit' },
+    });
+
+    assert.equal(model, null);
+  });
+
+  test('point labels use actual stacked band edges and ordinary bar anchors', () => {
+    const series = [
+      {
+        type: 'areaStacked',
+        bands: [
+          { lowerKey: 'p10', upperKey: 'p90' },
+          { lowerKey: 'p10', upperKey: 'p75' },
+          { lowerKey: 'p25', upperKey: 'p95' },
+        ],
+        medianKey: 'p50',
+        medianIsVisible: false,
+        data: [{ x: 2, p10: 1, p90: 8, p75: 6, p25: null, p95: 9, p50: 4 }],
+      },
+      {
+        type: 'bar',
+        alignment: 'right',
+        paddingFactor: 0.2,
+        data: [
+          { x: 2, y: 1 },
+          { x: 8, y: 8 },
+        ],
+      },
+    ];
+    const { model } = sample(series, {
+      options: {
+        presentation: 'pointLabels',
+        pointLabels: { fields: { bounds: true } },
+      },
+    });
+
+    assert.deepEqual(
+      model.rows[0].markerPoints.map(({ fieldKey }) => fieldKey),
+      ['p10', 'p90', 'p75'],
+    );
+    assert.equal(model.rows[1].markerPoints[0].xPixel, 26);
+    assert.equal(model.rows[1].markerPoints[0].yPixel, 90);
+  });
+
   for (const snapTo of [undefined, 'none', 'unsupported']) {
     test(`snapTo ${snapTo} preserves pointer-following multi-series readouts`, () => {
       assert.equal(defaultOptions.readout.snapTo, 'none');

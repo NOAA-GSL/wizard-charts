@@ -4,6 +4,10 @@ All notable user-facing changes to this package are documented in this file.
 
 ## Unreleased
 
+### Added
+
+- Opt in to SVG point labels with `readout.presentation: 'pointLabels'`. Each series labels its own nearest visible sample, with configurable fields, fonts, and collision fallback. The Point Labels demo shows mixed valid-time cadences and linked charts.
+
 ### Changed
 
 - `readout.snapTo: 'nearestXPoint'` shows one row per eligible series at the exact snapped x-value on the same axis. Repeated x-values within a series still use the first visible sample.

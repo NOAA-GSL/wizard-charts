@@ -1,10 +1,36 @@
 import {
+  formatReadoutEntryValue,
   formatReadoutXValue,
   formatSeriesReadoutText,
   getPointSnapDistanceKey,
   resolveSeriesReadoutDetailLines,
   resolveSeriesReadoutEntries,
 } from '../utilities/readoutHelpers.js';
+import { defaultOptions } from '../utilities/defaultOptions.js';
+
+function getPointLabelMarkers(summary, options) {
+  const defaultFields = defaultOptions.readout.pointLabels.fields;
+  return (summary.pointLabelAnchors ?? [])
+    .filter(
+      ({ role }) => options.pointLabels?.fields?.[role] ?? defaultFields[role],
+    )
+    .map((entry) => {
+      const valueText = formatReadoutEntryValue(
+        summary,
+        entry,
+        entry.label ? 'detail' : 'row',
+        options,
+      );
+      return {
+        id: entry.id,
+        xPixel: entry.xPixel,
+        yPixel: entry.yPixel,
+        fieldKey: entry.key,
+        role: entry.role,
+        text: entry.label ? `${entry.label}: ${valueText}` : valueText,
+      };
+    });
+}
 
 export function buildReadoutModel({
   hoverEvent,
@@ -17,7 +43,10 @@ export function buildReadoutModel({
   if (!hoverEvent || !readoutData?.isInsidePlot) return null;
 
   const summaries = readoutData.nearest?.bySeries || [];
-  const snapDistanceKey = getPointSnapDistanceKey(options.snapTo);
+  const pointLabelMode = options.presentation === 'pointLabels';
+  const snapDistanceKey = pointLabelMode
+    ? null
+    : getPointSnapDistanceKey(options.snapTo);
   let selectedSummaries = summaries;
   let nearestPoint = null;
   if (snapDistanceKey === 'xDistancePx') {
@@ -82,7 +111,11 @@ export function buildReadoutModel({
       sampleX: summary.sampleX ?? summary.values?.x ?? null,
       xPixel: summary.xPixel,
       yPixel: summary.yPixel,
-      markerPoints: isAvailable ? summary.markerPoints || [] : [],
+      markerPoints: !isAvailable
+        ? []
+        : pointLabelMode
+          ? getPointLabelMarkers(summary, options)
+          : summary.markerPoints || [],
     };
   });
 
