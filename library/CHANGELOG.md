@@ -18,7 +18,7 @@ All notable user-facing changes to this package are documented in this file.
 
 ### Fixed
 
-- Line animations no longer restart on resize or when another series changes the axis domain. Only new lines and lines whose plotted values changed animate.
+- Plot animations play on first draw and when plotted values change, without replaying on style edits, resize, or zoom. Each axis now fades only when its full, unzoomed domain changes after first draw.
 
 ### 1.3.5
 

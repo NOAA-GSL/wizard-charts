@@ -4,7 +4,7 @@ import { useChartHelpers } from '../hooks/useChartHelpers';
 import useAnimation from '../hooks/useAnimation';
 import { mergeDeep } from '../utilities/dataUtilities';
 import { defaultLineOptions } from '../utilities/defaultOptions';
-import { toTriggerPart } from '../utilities/heatmapMatrixHelpers';
+import { getAnimationTrigger } from '../utilities/animationTrigger';
 
 function Line({ seriesIndex = 0, options = {} }) {
   const finalOptions = mergeDeep(defaultLineOptions, options);
@@ -22,20 +22,12 @@ function Line({ seriesIndex = 0, options = {} }) {
     if (x != null && Number.isFinite(Number(y))) points.push([x, y]);
   });
 
-  // Compare source coordinates so new scales and equivalent rows don't replay the line.
-  const trigger =
-    xScale && yScale && points.length
-      ? JSON.stringify(
-          points.map(([x, y]) => [toTriggerPart(x), toTriggerPart(y)]),
-        )
-      : null;
-
   const pathRef = useRef(null);
 
   useAnimation({
     type: 'drawResponsiveLine',
     ref: pathRef,
-    trigger,
+    trigger: xScale && yScale ? getAnimationTrigger(points) : null,
   });
 
   if (!xScale || !yScale) return null;

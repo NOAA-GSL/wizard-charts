@@ -3,6 +3,7 @@ import useAnimation from '../hooks/useAnimation';
 import { useChartLineMarkers } from '../hooks/useChartController';
 import { useChartHelpers } from '../hooks/useChartHelpers';
 import { AXIS_KEYS } from '../utilities/constants';
+import { getAnimationTrigger } from '../utilities/animationTrigger';
 import { defaultLineMarkerOptions } from '../utilities/defaultOptions';
 import {
   getRotatedBoxDimensions,
@@ -179,7 +180,11 @@ function LineMarker({ axisKey, markers, isControllerMarker = false }) {
   useAnimation({
     type: 'fadeIn',
     ref: markerGroupRef,
-    trigger: chartValues.data,
+    trigger: isControllerMarker
+      ? null
+      : getAnimationTrigger(markers, (marker) => {
+          if (marker?.value != null) return [marker.value];
+        }),
   });
 
   const axisScale = computedScales?.[axisKey]?.scale;

@@ -141,7 +141,7 @@ function PlotAreaClipGroup({ chartId, isZoomed, children }) {
   );
 }
 
-function ConfiguredLine({ seriesIndex, options }) {
+function ConfiguredPlot({ seriesIndex, options }) {
   const { accessorsBySeries } = useContext(ChartContext);
   const id = options.id ?? seriesIndex;
   const index =
@@ -149,9 +149,33 @@ function ConfiguredLine({ seriesIndex, options }) {
       ? seriesIndex
       : accessorsBySeries.findIndex((series) => series.id === id);
 
-  // Don't draw a new line with fallback data while the provider syncs its series.
-  if (accessorsBySeries[index]?.meta.type !== 'line') return null;
-  return <Line seriesIndex={index} options={options} />;
+  // Don't animate a new plot with fallback data while the provider syncs its series.
+  if (accessorsBySeries[index]?.meta.type !== options.type) return null;
+  const props = { seriesIndex: index, options };
+  switch (options.type) {
+    case 'area':
+      return <Area {...props} />;
+    case 'areaStacked':
+      return <AreaStacked {...props} />;
+    case 'bar':
+      return <Bar {...props} />;
+    case 'boxPlot':
+      return <BoxPlot {...props} />;
+    case 'circle':
+      return <Circle {...props} />;
+    case 'line':
+      return <Line {...props} />;
+    case 'matrix':
+      return <Matrix {...props} />;
+    case 'heatmap':
+      return <Heatmap {...props} />;
+    case 'contourGrid':
+      return <ContourGrid {...props} />;
+    case 'windBarbs':
+      return <WindBarbs {...props} />;
+    default:
+      return null;
+  }
 }
 
 function ChartContainer({
@@ -511,34 +535,6 @@ function ChartContainer({
     activeHoverStore.setSnapshot(null);
   };
 
-  // switch statement to render different series types based on options
-  const seriesNodes = mergedOptions.series.map((s, i) => {
-    switch (s.type) {
-      case 'area':
-        return <Area key={s.id ?? i} seriesIndex={i} options={s} />;
-      case 'areaStacked':
-        return <AreaStacked key={s.id ?? i} seriesIndex={i} options={s} />;
-      case 'bar':
-        return <Bar key={s.id ?? i} seriesIndex={i} options={s} />;
-      case 'boxPlot':
-        return <BoxPlot key={s.id ?? i} seriesIndex={i} options={s} />;
-      case 'circle':
-        return <Circle key={s.id ?? i} seriesIndex={i} options={s} />;
-      case 'line':
-        return <ConfiguredLine key={s.id ?? i} seriesIndex={i} options={s} />;
-      case 'matrix':
-        return <Matrix key={s.id ?? i} seriesIndex={i} options={s} />;
-      case 'heatmap':
-        return <Heatmap key={s.id ?? i} seriesIndex={i} options={s} />;
-      case 'contourGrid':
-        return <ContourGrid key={s.id ?? i} seriesIndex={i} options={s} />;
-      case 'windBarbs':
-        return <WindBarbs key={s.id ?? i} seriesIndex={i} options={s} />;
-      default:
-        return null;
-    }
-  });
-
   const axes = mergedOptions.axes || {};
   const series = mergedOptions.series || [];
 
@@ -574,7 +570,9 @@ function ChartContainer({
             <YAxis options={axes.y2} axisKey="y2" />
           )}
           <PlotAreaClipGroup chartId={chartId} isZoomed={isZoomed}>
-            {seriesNodes}
+            {series.map((s, i) => (
+              <ConfiguredPlot key={s.id ?? i} seriesIndex={i} options={s} />
+            ))}
             {AXIS_KEYS.map((axisKey) => {
               const markers = axes[axisKey]?.lineMarkers;
               return Array.isArray(markers) && markers.length > 0 ? (

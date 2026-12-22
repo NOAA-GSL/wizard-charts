@@ -73,12 +73,6 @@
   padding-left: 12px;
 }
 
-@keyframes drawLine {
-  to {
-    stroke-dashoffset: 0;
-  }
-}
-
 @keyframes drawResponsiveLine {
   from {
     stroke-dasharray: 1;
@@ -93,9 +87,6 @@
 @keyframes fadeIn {
   from {
     opacity: 0;
-  }
-  to {
-    opacity: 1;
   }
 }
 

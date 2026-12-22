@@ -4,6 +4,7 @@ import { useChartHelpers } from '../hooks/useChartHelpers';
 import useAnimation from '../hooks/useAnimation';
 import { createAccessor, mergeDeep } from '../utilities/dataUtilities';
 import { defaultAreaStackedOptions } from '../utilities/defaultOptions';
+import { getAnimationTrigger } from '../utilities/animationTrigger';
 
 function toBandStyleValue(value, bandIndex) {
   if (Array.isArray(value)) {
@@ -104,16 +105,35 @@ function AreaStacked({ seriesIndex = 0, options = {} }) {
   const clipRectRef = useRef(null);
   const medianPathRef = useRef(null);
 
+  const bandTriggers = bandDefs
+    .map(({ getLower, getUpper }) =>
+      getAnimationTrigger(data, (datum) => {
+        const x = accessors.x(datum);
+        const lower = Number(getLower(datum));
+        const upper = Number(getUpper(datum));
+        return x != null && Number.isFinite(lower) && Number.isFinite(upper)
+          ? [x, lower, upper]
+          : null;
+      }),
+    )
+    .filter(Boolean);
+
   useAnimation({
     type: 'revealArea',
     ref: clipRectRef,
-    trigger: data,
+    trigger: bandTriggers.length ? JSON.stringify(bandTriggers) : null,
   });
 
   useAnimation({
-    type: 'drawLine',
+    type: 'drawResponsiveLine',
     ref: medianPathRef,
-    trigger: data,
+    trigger: medianAccessor
+      ? getAnimationTrigger(data, (datum) => {
+          const x = accessors.x(datum);
+          const y = Number(medianAccessor(datum));
+          return x != null && Number.isFinite(y) ? [x, y] : null;
+        })
+      : null,
   });
 
   if (!xScale || !yScale) return null;
@@ -170,7 +190,6 @@ function AreaStacked({ seriesIndex = 0, options = {} }) {
             width={chartValues.innerWidth}
             height={chartValues.innerHeight}
             style={{
-              transform: 'scaleX(0)',
               transformOrigin: '0% 50%',
               transformBox: 'fill-box',
             }}

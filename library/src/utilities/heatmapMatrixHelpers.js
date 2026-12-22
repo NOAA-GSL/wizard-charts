@@ -1,26 +1,5 @@
 import { toComparable } from './valueUtilities';
 
-export function toTriggerPart(value) {
-  if (value == null) return 'null';
-  if (value instanceof Date) return `date:${value.getTime()}`;
-
-  if (typeof value === 'number') {
-    return Number.isFinite(value) ? `num:${value}` : 'num:NaN';
-  }
-
-  if (typeof value === 'string') return `str:${value}`;
-  if (typeof value === 'boolean') return `bool:${value}`;
-
-  const numeric = Number(value);
-  if (Number.isFinite(numeric)) return `num:${numeric}`;
-
-  try {
-    return `json:${JSON.stringify(value)}`;
-  } catch {
-    return `str:${String(value)}`;
-  }
-}
-
 export function getColorForThresholdIndex(
   index,
   thresholds,

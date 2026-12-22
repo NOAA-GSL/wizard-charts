@@ -4,6 +4,7 @@ import { useChartHelpers } from '../hooks/useChartHelpers';
 import useAnimation from '../hooks/useAnimation';
 import { mergeDeep } from '../utilities/dataUtilities';
 import { defaultAreaOptions } from '../utilities/defaultOptions';
+import { getAnimationTrigger } from '../utilities/animationTrigger';
 
 function Area({ seriesIndex = 0, options = {} }) {
   const finalOptions = mergeDeep(defaultAreaOptions, options);
@@ -40,20 +41,36 @@ function Area({ seriesIndex = 0, options = {} }) {
     .y0((d) => yScale(Number(getLowerY(d))))
     .y1((d) => yScale(Number(getUpperY(d))));
 
-  const areaPath = areaGen(data);
+  const areaPath = xScale && yScale ? areaGen(data) : null;
+  const trigger = getAnimationTrigger(data, (datum) => {
+    const x = accessors.x(datum);
+    const lower = Number(getLowerY(datum));
+    const upper = Number(getUpperY(datum));
+    if (x == null || (!Number.isFinite(lower) && !Number.isFinite(upper))) {
+      return null;
+    }
+
+    return [
+      x,
+      lower,
+      upper,
+      Number(accessors.minYKey?.(datum)),
+      Number(accessors.maxYKey?.(datum)),
+    ];
+  });
 
   // animation for the area chart
   useAnimation({
     type: 'revealArea',
     ref: clipRectRef,
-    trigger: data,
+    trigger,
   });
 
   // animate whiskers as lines, will reveal left to right inside the clip path
   useAnimation({
     type: 'drawLines',
     ref: whiskerRef,
-    trigger: data,
+    trigger,
   });
 
   if (!xScale || !yScale) return null;
@@ -77,7 +94,6 @@ function Area({ seriesIndex = 0, options = {} }) {
                 width={chartValues.innerWidth}
                 height={chartValues.innerHeight}
                 style={{
-                  transform: 'scaleX(0)',
                   transformOrigin: '0% 50%',
                   transformBox: 'fill-box',
                 }}

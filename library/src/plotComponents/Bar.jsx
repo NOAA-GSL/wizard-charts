@@ -3,6 +3,7 @@ import { useChartHelpers } from '../hooks/useChartHelpers';
 import useAnimation from '../hooks/useAnimation';
 import { mergeDeep, normalizePaddingFactor } from '../utilities/dataUtilities';
 import { defaultBarOptions } from '../utilities/defaultOptions';
+import { getAnimationTrigger } from '../utilities/animationTrigger';
 
 function Bar({ seriesIndex = 0, options = {} }) {
   const finalOptions = mergeDeep(defaultBarOptions, options);
@@ -78,10 +79,12 @@ function Bar({ seriesIndex = 0, options = {} }) {
   );
 
   // get x positions in pixels of all bars to calculate step and bar width
-  const positions = seriesData
-    .map((d) => xScale(accessors.x(d)))
-    .filter((p) => Number.isFinite(p))
-    .sort((a, b) => a - b);
+  const positions = xScale
+    ? seriesData
+        .map((d) => xScale(accessors.x(d)))
+        .filter((p) => Number.isFinite(p))
+        .sort((a, b) => a - b)
+    : [];
 
   // step is the pixel distance between neighboring points
   let step = 0;
@@ -100,7 +103,10 @@ function Bar({ seriesIndex = 0, options = {} }) {
   useAnimation({
     type: 'growBar',
     ref: rectGroupRef,
-    trigger: seriesData,
+    trigger: getAnimationTrigger(seriesData, (datum) => [
+      accessors.x(datum),
+      toNumberOrZero(accessors.y(datum)),
+    ]),
   });
 
   if (!xScale || !yScale || !yDomain) return null;
@@ -167,7 +173,7 @@ function Bar({ seriesIndex = 0, options = {} }) {
 
         return (
           <rect
-            key={`${seriesIndex}-${String(accessors.x(dataPoint))}`}
+            key={String(accessors.x(dataPoint))}
             x={x}
             y={y}
             width={width}
@@ -180,8 +186,6 @@ function Bar({ seriesIndex = 0, options = {} }) {
             shapeRendering="crispEdges"
             style={{
               '--bar-start-translate': `${startTranslateY}px`,
-              transform:
-                'translateY(var(--bar-start-translate, 0px)) scaleY(0)',
               transformOrigin: '50% 100%',
               transformBox: 'fill-box',
             }}

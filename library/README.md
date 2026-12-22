@@ -2359,4 +2359,9 @@ const options = {
 - `bar` and `boxPlot` `paddingFactor` values are clamped to `0-1`; out-of-range values emit a `console.warn` message.
 - Plot layers are not globally clipped by default. Set `options.clipToChartArea: true` for containment; zoomed views always enforce clipping. Animation and heatmap/contour-specific clips remain independent.
 - Supported axis keys are `x`, `y`, `x2`, and `y2`; unknown keys are ignored.
-- Set `animationDuration: 0` to disable animation.
+- Plots animate on first draw and when their plotted values change, not when
+  their styling, chart size, or zoom window changes. Axes animate independently
+  when their full, unzoomed domain changes (including configured bounds and
+  `nice`). Zooming, panning, or resetting zoom does not replay axis animations.
+- Set `animationDuration: 0` to disable animation. Other duration changes take
+  effect the next time an animation starts.
