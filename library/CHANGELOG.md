@@ -2,18 +2,18 @@
 
 All notable user-facing changes to this package are documented in this file.
 
-## Unreleased
+## 1.4.0
 
 ### Added
 
 - Opt in to SVG point labels with `readout.presentation: 'pointLabels'`. Each series labels its own nearest visible sample, with configurable fields, fonts, and collision fallback. The Point Labels demo shows mixed valid-time cadences and linked charts.
 - SVG point labels support per-series text overrides and opt-in linear interpolation for lines, circles, and area bands.
 - Point labels accept `minGap` and `maxDrift` to control vertical spacing and limit movement from their anchors.
+- SVG point labels attempt to stay beside their x anchors with several options for collisions. Use `omit` to nudge and hide unresolved collisions, `overlap` to draw at the anchor without nudging, or `nudge` to reduce collisions without hiding labels that still overlap.
+- Nudge shares vertical spacing between colliding point labels, even across plot series and sampled x values. The stack follows the plotted y positions without moving x anchors or markers.
 
 ### Changed
 
-- SVG point labels stay beside their x anchors without leader lines. Use `omit` to nudge and hide unresolved collisions, `overlap` to draw at the anchor without nudging, or `nudge` to reduce collisions without hiding labels that still overlap.
-- Nudge shares vertical spacing between colliding point labels, even across plot series and sampled x values. The stack follows the plotted y positions without moving x anchors or markers.
 - `readout.snapTo: 'nearestXPoint'` shows one row per eligible series at the exact snapped x-value on the same axis. Repeated x-values within a series still use the first visible sample.
 
 ### Fixed
