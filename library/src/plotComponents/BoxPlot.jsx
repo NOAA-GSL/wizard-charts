@@ -7,6 +7,7 @@ import {
   getBoxPlotWidth,
 } from '../utilities/boxPlotGeometry';
 import { defaultBoxPlotOptions } from '../utilities/defaultOptions';
+import { getAnimationTrigger } from '../utilities/animationTrigger';
 
 function BoxPlot({ seriesIndex = 0, options = {} }) {
   const finalOptions = mergeDeep(defaultBoxPlotOptions, options);
@@ -30,14 +31,26 @@ function BoxPlot({ seriesIndex = 0, options = {} }) {
   const accessors = getAccessors(seriesIndex);
   const seriesData = getSeriesData(seriesIndex);
   const { xScale, yScale } = getSeriesScales(seriesIndex);
-  const barWidth = getBoxPlotWidth({
-    xAccessor: accessors.x,
-    innerWidth: chartValues.innerWidth,
-    paddingFactor,
-    seriesData,
-    seriesIndex,
-    xScale,
-  });
+  const barWidth = xScale
+    ? getBoxPlotWidth({
+        xAccessor: accessors.x,
+        innerWidth: chartValues.innerWidth,
+        paddingFactor,
+        seriesData,
+        seriesIndex,
+        xScale,
+      })
+    : 0;
+  const getLower = accessors.q1YKey ?? accessors.y;
+  const getUpper = accessors.q3YKey ?? accessors.y;
+  const trigger = getAnimationTrigger(seriesData, (datum) => [
+    accessors.x(datum),
+    getLower(datum),
+    getUpper(datum),
+    accessors.medianYKey?.(datum),
+    accessors.minYKey?.(datum),
+    accessors.maxYKey?.(datum),
+  ]);
 
   const rectGroupRef = useRef(null);
   const medianGroupRef = useRef(null);
@@ -45,21 +58,21 @@ function BoxPlot({ seriesIndex = 0, options = {} }) {
   useAnimation({
     type: 'growBox',
     ref: rectGroupRef,
-    trigger: seriesData,
+    trigger,
   });
 
   // animate median lines separately (scale from center + fade)
   useAnimation({
     type: 'growMedian',
     ref: medianGroupRef,
-    trigger: seriesData,
+    trigger,
   });
 
   // animate whisker lines (min/max) using stroke-dashoffset drawing
   useAnimation({
     type: 'drawLines',
     ref: rectGroupRef,
-    trigger: seriesData,
+    trigger,
   });
 
   if (!xScale || !yScale) return null;
@@ -77,12 +90,8 @@ function BoxPlot({ seriesIndex = 0, options = {} }) {
           const x = bounds.left;
 
           // prefer box-specific accessors at top-level (q3YKey/q1YKey); fall back to primary `y`
-          const q3Val = accessors.q3YKey
-            ? accessors.q3YKey(dataPoint)
-            : accessors.y(dataPoint);
-          const q1Val = accessors.q1YKey
-            ? accessors.q1YKey(dataPoint)
-            : accessors.y(dataPoint);
+          const q3Val = getUpper(dataPoint);
+          const q1Val = getLower(dataPoint);
           const y = yScale(q3Val); // top of the bar
           const baseline = yScale(q1Val); // bottom of the bar
           const height = baseline - y; // height from top to baseline
@@ -122,7 +131,6 @@ function BoxPlot({ seriesIndex = 0, options = {} }) {
                 strokeWidth={strokeWidth}
                 shapeRendering="crispEdges"
                 style={{
-                  transform: 'scaleY(0)',
                   transformOrigin: '50% 50%',
                   transformBox: 'fill-box',
                 }}
@@ -167,12 +175,8 @@ function BoxPlot({ seriesIndex = 0, options = {} }) {
           if (!bounds) return null;
 
           // compute box center Y to start median animation from
-          const q3Val = accessors.q3YKey
-            ? accessors.q3YKey(dataPoint)
-            : accessors.y(dataPoint);
-          const q1Val = accessors.q1YKey
-            ? accessors.q1YKey(dataPoint)
-            : accessors.y(dataPoint);
+          const q3Val = getUpper(dataPoint);
+          const q1Val = getLower(dataPoint);
           const yTop = yScale(q3Val);
           const yBaseline = yScale(q1Val);
           const centerY = yTop + (yBaseline - yTop) / 2;
@@ -202,7 +206,6 @@ function BoxPlot({ seriesIndex = 0, options = {} }) {
               shapeRendering="crispEdges"
               style={{
                 ['--startTranslateY']: `${startTranslateY}px`,
-                transform: `translateY(var(--startTranslateY))`,
               }}
             />
           );

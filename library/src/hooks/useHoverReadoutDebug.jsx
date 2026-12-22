@@ -36,6 +36,19 @@ import {
   getBoxPlotWidth,
 } from '../utilities/boxPlotGeometry';
 import { getPlotBoundsFromChartValues } from '../utilities/measurements';
+import {
+  defaultBarOptions,
+  defaultBoxPlotOptions,
+} from '../utilities/defaultOptions';
+import {
+  getPointLabelAnchors,
+  isPointLabelValue,
+  supportsPointLabels,
+} from '../readout/pointLabelFields';
+import {
+  findPointLabelInterpolation,
+  supportsPointLabelInterpolation,
+} from '../readout/pointLabelInterpolation';
 
 const SUPPORTED_SERIES_TYPES = new Set([
   'area',
@@ -108,10 +121,11 @@ function getSeriesRectWidth({
   }
 
   if (seriesType === 'boxPlot') {
+    const { paddingFactor = defaultBoxPlotOptions.paddingFactor } = series;
     return getBoxPlotWidth({
       xAccessor: accessors.x,
       innerWidth,
-      paddingFactor: series?.paddingFactor,
+      paddingFactor,
       seriesData,
       seriesIndex,
       xScale,
@@ -132,14 +146,15 @@ function getSeriesRectWidth({
   }
 
   const fallback = (Number(innerWidth) || 0) / Math.max(1, seriesData.length);
-  const paddingFactor = normalizePaddingFactor(series?.paddingFactor, {
+  const { paddingFactor = defaultBarOptions.paddingFactor } = series;
+  const safePaddingFactor = normalizePaddingFactor(paddingFactor, {
     context: `${seriesType} series at index ${seriesIndex} paddingFactor`,
   });
 
-  let rectWidth = (step || fallback) * paddingFactor;
+  let rectWidth = (step || fallback) * safePaddingFactor;
 
   if (typeof xScale.bandwidth === 'function') {
-    rectWidth = xScale.bandwidth() * paddingFactor;
+    rectWidth = xScale.bandwidth() * safePaddingFactor;
   }
 
   return Number.isFinite(rectWidth) && rectWidth > 0 ? rectWidth : null;
@@ -182,10 +197,12 @@ function getBarCenterX({ alignment, rectWidth, xScale, xValue }) {
   return scaleCenter;
 }
 
-function getSeriesCenterX({ rectWidth, series, xScale, xValue }) {
+function getSeriesCenterX({ rectWidth, series, xScale, xValue, rendered }) {
   if (series?.type === 'bar') {
     return getBarCenterX({
-      alignment: getAlignmentMode(series?.alignment),
+      alignment: rendered
+        ? series.alignment
+        : getAlignmentMode(series.alignment),
       rectWidth,
       xScale,
       xValue,
@@ -203,20 +220,18 @@ function getSeriesCenterX({ rectWidth, series, xScale, xValue }) {
     );
   }
 
-  return getXCenter(xScale, xValue);
+  return rendered ? xScale(xValue) : getXCenter(xScale, xValue);
 }
 
-function buildValueSummary(seriesType, accessors, datum) {
-  const x = accessors.x?.(datum);
-
+function buildValueSummary(seriesType, accessors, x, read, interpolation) {
   // Preserve plot-specific value structures so debug output resembles the rendered glyph semantics.
   if (seriesType === 'boxPlot') {
-    const baseY = accessors.y?.(datum);
-    const q1 = accessors.q1YKey ? accessors.q1YKey(datum) : baseY;
-    const q3 = accessors.q3YKey ? accessors.q3YKey(datum) : baseY;
-    const median = accessors.medianYKey ? accessors.medianYKey(datum) : baseY;
-    const min = accessors.minYKey ? accessors.minYKey(datum) : undefined;
-    const max = accessors.maxYKey ? accessors.maxYKey(datum) : undefined;
+    const baseY = read(accessors.y);
+    const q1 = accessors.q1YKey ? read(accessors.q1YKey) : baseY;
+    const q3 = accessors.q3YKey ? read(accessors.q3YKey) : baseY;
+    const median = accessors.medianYKey ? read(accessors.medianYKey) : baseY;
+    const min = read(accessors.minYKey);
+    const max = read(accessors.maxYKey);
 
     return {
       x,
@@ -229,13 +244,14 @@ function buildValueSummary(seriesType, accessors, datum) {
   }
 
   if (seriesType === 'area') {
-    const baseY = accessors.y?.(datum);
-    const median = accessors.medianYKey ? accessors.medianYKey(datum) : baseY;
+    const baseY = read(accessors.y);
+    const median = accessors.medianYKey ? read(accessors.medianYKey) : baseY;
     const resolvedY = baseY ?? median;
-    const lower = accessors.q1YKey ? accessors.q1YKey(datum) : resolvedY;
-    const upper = accessors.q3YKey ? accessors.q3YKey(datum) : resolvedY;
-    const min = accessors.minYKey ? accessors.minYKey(datum) : undefined;
-    const max = accessors.maxYKey ? accessors.maxYKey(datum) : undefined;
+    const bandY = interpolation ? baseY : resolvedY;
+    const lower = accessors.q1YKey ? read(accessors.q1YKey) : bandY;
+    const upper = accessors.q3YKey ? read(accessors.q3YKey) : bandY;
+    const min = interpolation ? undefined : read(accessors.minYKey);
+    const max = interpolation ? undefined : read(accessors.maxYKey);
 
     return {
       x,
@@ -247,20 +263,9 @@ function buildValueSummary(seriesType, accessors, datum) {
     };
   }
 
-  if (seriesType === 'areaStacked') {
-    return {
-      x,
-      y: accessors.y?.(datum),
-    };
-  }
-
-  if (seriesType === 'windBarbs') {
-    return buildWindBarbsValueSummary(accessors, datum);
-  }
-
   return {
     x,
-    y: accessors.y?.(datum),
+    y: read(accessors.y),
   };
 }
 
@@ -473,17 +478,42 @@ function summarizeSeriesPoint({
   xScale,
   yScale,
   axisKeys,
+  pointLabelBounds,
+  nearestXDistance = Infinity,
+  interpolation,
 }) {
   const seriesType = series?.type;
   if (seriesType === 'heatmap' || seriesType === 'matrix') return null;
 
-  const xValue = accessors.x?.(datum);
+  const xValue = interpolation?.sampleX ?? accessors.x?.(datum);
   if (xValue == null) return null;
 
-  const xPixel = getSeriesCenterX({ rectWidth, series, xScale, xValue });
+  const isRect = seriesType === 'bar' || seriesType === 'boxPlot';
+  const xPixel = getSeriesCenterX({
+    rectWidth,
+    series,
+    xScale,
+    xValue,
+    rendered: Boolean(pointLabelBounds),
+  });
   if (!Number.isFinite(xPixel)) return null;
+  const xDistancePx = Math.abs(xPixel - hoverX);
+  if (
+    pointLabelBounds &&
+    ((typeof xValue === 'string' && xValue.trim() === '') ||
+      (isRect && !rectWidth) ||
+      xDistancePx >= nearestXDistance ||
+      xPixel < pointLabelBounds.left ||
+      xPixel > pointLabelBounds.right)
+  ) {
+    return null;
+  }
 
-  const values = buildValueSummary(seriesType, accessors, datum);
+  const read = interpolation?.read ?? ((accessor) => accessor?.(datum));
+  const values =
+    seriesType === 'windBarbs'
+      ? buildWindBarbsValueSummary(accessors, datum)
+      : buildValueSummary(seriesType, accessors, xValue, read, interpolation);
 
   if (seriesType === 'area') {
     const resolveSeriesKey = (key) =>
@@ -599,8 +629,15 @@ function summarizeSeriesPoint({
           ? band.upperLabel.trim()
           : upperField;
 
-      const lowerValue = lowerAccessor(datum);
-      const upperValue = upperAccessor(datum);
+      const lowerValue = read(lowerAccessor);
+      const upperValue = read(upperAccessor);
+
+      if (
+        pointLabelBounds &&
+        (!isPointLabelValue(lowerValue) || !isPointLabelValue(upperValue))
+      ) {
+        return;
+      }
 
       fields.push({
         key: lowerField,
@@ -646,7 +683,7 @@ function summarizeSeriesPoint({
         : 'Median';
 
     if (typeof medianAccessor === 'function') {
-      const medianValue = medianAccessor(datum);
+      const medianValue = read(medianAccessor);
       values.y = medianValue;
       fields.push({
         key: medianField,
@@ -669,17 +706,29 @@ function summarizeSeriesPoint({
     values.direction = applyReadoutPrecision(values.direction, precision);
   }
 
-  const yPixel = getRepresentativeYPixel(
-    seriesType,
-    yScale,
-    values,
-    readoutOptions,
-  );
+  const pointLabelAnchors = pointLabelBounds
+    ? getPointLabelAnchors({
+        series,
+        accessors,
+        read,
+        values,
+        xPixel,
+        yScale,
+        bounds: pointLabelBounds,
+      })
+    : null;
+  if (pointLabelAnchors && !pointLabelAnchors.length) return null;
+
+  const yPixel = pointLabelAnchors
+    ? pointLabelAnchors[0].yPixel
+    : getRepresentativeYPixel(seriesType, yScale, values, readoutOptions);
 
   // For windBarbs, position marker based on readoutSamplingMode:
   // 'nearest' = marker at data point, 'interpolate' = marker at mouse position
   let markerPoints;
-  if (seriesType === 'windBarbs') {
+  if (pointLabelAnchors) {
+    markerPoints = [];
+  } else if (seriesType === 'windBarbs') {
     const rawMode = series?.readoutSamplingMode;
     const samplingMode = rawMode === 'interpolate' ? 'interpolate' : 'nearest';
     const markerXPixel =
@@ -703,7 +752,6 @@ function summarizeSeriesPoint({
     });
   }
 
-  const xDistancePx = Math.abs(xPixel - hoverX);
   const yDistancePx = Number.isFinite(yPixel)
     ? Math.abs(yPixel - hoverY)
     : null;
@@ -727,6 +775,8 @@ function summarizeSeriesPoint({
     yDistancePx,
     yPixel: Number.isFinite(yPixel) ? yPixel : null,
     markerPoints,
+    ...(pointLabelAnchors && { pointLabelAnchors }),
+    ...(interpolation && { sampling: 'interpolate' }),
   };
 }
 
@@ -1232,14 +1282,21 @@ export function useHoverReadoutDebug({
     });
 
     const seriesList = chartValues.options?.series || [];
-    const snapDistanceKey = getPointSnapDistanceKey(readoutOptions.snapTo);
+    const pointLabelMode = readoutOptions.presentation === 'pointLabels';
+    const snapDistanceKey = pointLabelMode
+      ? null
+      : getPointSnapDistanceKey(readoutOptions.snapTo);
     const plotBounds = getPlotBoundsFromChartValues(chartValues);
+    const atSnappedX = snapDistanceKey === 'xDistancePx' ? new Map() : null;
+    let snappedXPoint = null;
 
     const bySeries = seriesList
       .map((series, seriesIndex) => {
         if (
           series?.showInReadout === false ||
           !SUPPORTED_SERIES_TYPES.has(series?.type) ||
+          (pointLabelMode &&
+            (series.isVisible === false || !supportsPointLabels(series))) ||
           (snapDistanceKey &&
             (series.isVisible === false ||
               (series.type !== 'line' && series.type !== 'circle')))
@@ -1272,7 +1329,7 @@ export function useHoverReadoutDebug({
           hoverEvent.source === 'programmatic' &&
           hoverEvent.axisKey !== axisKeys.x;
         const resolvedHoverXValue =
-          snapDistanceKey || isOtherPinnedAxis
+          pointLabelMode || snapDistanceKey || isOtherPinnedAxis
             ? resolveHoverXValue({ hoverX: localX, xScale })
             : (hoverXValue ??
               resolveHoverXValue({ hoverEvent, hoverX: localX, xScale }));
@@ -1343,15 +1400,17 @@ export function useHoverReadoutDebug({
         }
 
         let nearest = null;
-        const xExtent = getSeriesXExtent({ accessors, seriesData });
+        const xExtent = getSeriesXExtent({
+          accessors,
+          seriesData,
+          ignoreMissingX: pointLabelMode,
+        });
 
-        seriesData.forEach((datum, dataIndex) => {
-          const summary = summarizeSeriesPoint({
+        const summarizePoint = (sample) =>
+          summarizeSeriesPoint({
             accessors,
             axisKeys,
             seriesUnits,
-            dataIndex,
-            datum,
             hoverX: localX,
             hoverY: localY,
             rectWidth,
@@ -1360,9 +1419,21 @@ export function useHoverReadoutDebug({
             seriesIndex,
             xScale,
             yScale,
+            pointLabelBounds: pointLabelMode ? plotBounds : null,
+            ...sample,
+          });
+        seriesData.forEach((datum, dataIndex) => {
+          const summary = summarizePoint({
+            dataIndex,
+            datum,
+            nearestXDistance: nearest?.xDistancePx ?? Infinity,
           });
 
           if (!summary) return;
+          if (pointLabelMode) {
+            nearest = summary;
+            return;
+          }
           if (
             snapDistanceKey &&
             (summary.values.y == null ||
@@ -1376,6 +1447,26 @@ export function useHoverReadoutDebug({
             return;
           }
 
+          if (atSnappedX) {
+            // Collect matches while scanning so a series' earlier midpoint tie
+            // at a different x cannot hide its sample at the winning x.
+            if (
+              !snappedXPoint ||
+              summary.xDistancePx < snappedXPoint.xDistancePx
+            ) {
+              snappedXPoint = summary;
+              atSnappedX.clear();
+              atSnappedX.set(seriesIndex, summary);
+            } else if (
+              !atSnappedX.has(seriesIndex) &&
+              axisKeys.x === snappedXPoint.axisKeys.x &&
+              toComparable(summary.values.x) ===
+                toComparable(snappedXPoint.values.x)
+            ) {
+              atSnappedX.set(seriesIndex, summary);
+            }
+          }
+
           if (
             snapDistanceKey
               ? !nearest || summary[snapDistanceKey] < nearest[snapDistanceKey]
@@ -1384,6 +1475,48 @@ export function useHoverReadoutDebug({
             nearest = summary;
           }
         });
+
+        if (
+          pointLabelMode &&
+          rawMode === 'interpolate' &&
+          supportsPointLabelInterpolation(series.type, xScale, yScale) &&
+          !(
+            nearest &&
+            (nearest.xPixel === localX ||
+              toComparable(nearest.values.x) ===
+                toComparable(resolvedHoverXValue))
+          )
+        ) {
+          const interpolation = findPointLabelInterpolation(
+            seriesData,
+            accessors.x,
+            resolvedHoverXValue,
+          );
+          const interpolated = interpolation
+            ? summarizePoint({ dataIndex: null, interpolation })
+            : null;
+          // Plain area whiskers are discrete marks, even when the band's
+          // edges interpolate at the guide. Keep each whisker's own sample x.
+          const whiskers =
+            nearest?.pointLabelAnchors
+              .filter(({ role }) => role === 'whiskers')
+              .map((point) => ({
+                ...point,
+                sampleX: nearest.values.x,
+                sampling: 'nearest',
+              })) ?? [];
+          nearest = interpolated
+            ? {
+                ...interpolated,
+                pointLabelAnchors: [
+                  ...interpolated.pointLabelAnchors,
+                  ...whiskers,
+                ],
+              }
+            : whiskers.length
+              ? { ...nearest, pointLabelAnchors: whiskers }
+              : null;
+        }
 
         if (!nearest) return null;
 
@@ -1395,20 +1528,23 @@ export function useHoverReadoutDebug({
                 alignment: series.alignment,
               })
             : null;
-        const availability = getSeriesXAvailability({
-          containsHoverX:
-            boxBounds != null &&
-            localX >= boxBounds.left &&
-            localX <= boxBounds.right,
-          hoverXValue: resolvedHoverXValue,
-          nearest,
-          policy: snapDistanceKey
-            ? 'anyDistance'
-            : resolveReadoutXEligibility(series, readoutOptions),
-          tolerance: resolveReadoutXTolerance(series, readoutOptions),
-          xExtent,
-        });
+        const getAvailability = (point) =>
+          getSeriesXAvailability({
+            containsHoverX:
+              (pointLabelMode && typeof xScale.bandwidth === 'function') ||
+              (boxBounds != null &&
+                localX >= boxBounds.left &&
+                localX <= boxBounds.right),
+            hoverXValue: resolvedHoverXValue,
+            nearest: point,
+            policy: snapDistanceKey
+              ? 'anyDistance'
+              : resolveReadoutXEligibility(series, readoutOptions),
+            tolerance: resolveReadoutXTolerance(series, readoutOptions),
+            xExtent,
+          });
 
+        const availability = getAvailability(nearest);
         if (availability.status !== 'available') {
           if (resolveMissingSeriesMode(readoutOptions) === 'omit') return null;
           return buildUnavailableSeriesSummary({
@@ -1421,10 +1557,11 @@ export function useHoverReadoutDebug({
           });
         }
 
-        nearest.status = 'available';
-        nearest.sampleX = availability.sampleX;
-        nearest.xDistanceValue = availability.xDistanceValue;
-        nearest.xExtent = availability.xExtent;
+        Object.assign(nearest, availability);
+        const matchedPoint = atSnappedX?.get(seriesIndex);
+        if (matchedPoint && matchedPoint !== nearest) {
+          Object.assign(matchedPoint, getAvailability(matchedPoint));
+        }
 
         return nearest;
       })
@@ -1477,6 +1614,7 @@ export function useHoverReadoutDebug({
       nearest: {
         overall: bySeries[0] || null,
         bySeries,
+        ...(atSnappedX && { atSnappedX: [...atSnappedX.values()] }),
       },
       plotBounds,
     };

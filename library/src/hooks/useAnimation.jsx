@@ -1,160 +1,88 @@
-import { useLayoutEffect } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import { useChartHelpers } from './useChartHelpers';
 
-function useAnimation({ type, ref, trigger, duration }) {
+const targetSelectors = {
+  drawLines: 'line',
+  growBar: 'rect',
+  growBox: 'rect',
+  growCircle: 'circle',
+  growMedian: 'line',
+};
+
+function startAnimation(element, type, duration) {
+  const selector = targetSelectors[type];
+  const targets = selector ? element.querySelectorAll(selector) : [element];
+  if (!targets.length) return;
+
+  const drawsPath = type === 'drawResponsiveLine' || type === 'drawLines';
+  const name = drawsPath ? 'drawResponsiveLine' : type;
+  const cleanups = Array.from(targets, (target) => {
+    const { style } = target;
+    const previousAnimation = style.animation;
+    const previousPathLength = target.getAttribute('pathLength');
+    let active = true;
+    let appliedAnimation;
+
+    function stop() {
+      if (!active) return;
+      active = false;
+      target.removeEventListener('animationend', onAnimationEnd);
+      if (drawsPath) {
+        if (previousPathLength === null) target.removeAttribute('pathLength');
+        else target.setAttribute('pathLength', previousPathLength);
+      }
+      if (style.animation === appliedAnimation) {
+        style.animation = previousAnimation;
+      }
+    }
+
+    function onAnimationEnd(event) {
+      if (event.target === target && event.animationName === name) stop();
+    }
+
+    // Keep the draw proportional if the path changes length during playback.
+    if (drawsPath) target.setAttribute('pathLength', '1');
+    style.animation = 'none';
+    target.addEventListener('animationend', onAnimationEnd);
+
+    return {
+      play() {
+        style.animation = `${name} ${duration}ms both`;
+        appliedAnimation = style.animation;
+      },
+      stop,
+    };
+  });
+
+  element.getBoundingClientRect();
+  cleanups.forEach(({ play }) => play());
+  return () => cleanups.forEach(({ stop }) => stop());
+}
+
+function useAnimation({ type, ref, trigger }) {
   const { chartValues } = useChartHelpers();
-  const animationDuration = duration || chartValues.options.animationDuration;
+  const { animationDuration } = chartValues.options;
+  const playback = useRef({ duration: animationDuration, stop: null });
+
+  // Duration configures the next playback without starting it.
+  useLayoutEffect(() => {
+    const current = playback.current;
+    current.duration = animationDuration;
+    if (animationDuration === 0) current.stop?.();
+  }, [animationDuration]);
 
   useLayoutEffect(() => {
+    const current = playback.current;
     const element = ref.current;
-    if (!element) return;
+    if (!element || trigger == null || !(current.duration > 0)) return;
 
-    switch (type) {
-      case 'fadeIn':
-        element.style.animation = 'none';
-        element.getBoundingClientRect();
-        element.style.animation = `fadeIn ${animationDuration}ms forwards`;
-        break;
-      case 'drawLine': {
-        const length = element.getTotalLength();
-        element.style.strokeDasharray = length;
-        element.style.strokeDashoffset = length;
-
-        // the following two lines are required to restart the animation
-        // when the data changes
-        element.style.animation = 'none';
-        element.getBoundingClientRect();
-        element.style.animation = `drawLine ${animationDuration}ms forwards`;
-
-        // clean up after animation so resizing doesn't cause glitches in line length
-        const handleAnimationEnd = () => {
-          element.style.strokeDasharray = '';
-          element.style.strokeDashoffset = '';
-          element.removeEventListener('animationend', handleAnimationEnd);
-        };
-        element.addEventListener('animationend', handleAnimationEnd);
-        break;
-      }
-      case 'growBar': {
-        const rects = element.querySelectorAll('rect');
-        rects.forEach((rect) => {
-          rect.style.animation = 'none';
-          rect.style.transform =
-            'translateY(var(--bar-start-translate, 0px)) scaleY(0)';
-          rect.style.transformOrigin = rect.style.transformOrigin || '50% 100%';
-          rect.style.transformBox = rect.style.transformBox || 'fill-box';
-        });
-        // Force reflow
-        element.getBoundingClientRect();
-        // Trigger animation in the next frame
-        requestAnimationFrame(() => {
-          rects.forEach((rect) => {
-            rect.style.animation = `growBar ${animationDuration}ms forwards`;
-            rect.style.transform = 'translateY(0) scaleY(1)';
-          });
-        });
-        break;
-      }
-      case 'growBox': {
-        const rects = element.querySelectorAll('rect');
-        rects.forEach((rect) => {
-          rect.style.animation = 'none';
-          rect.style.transform = 'scaleY(0)';
-          rect.style.transformOrigin = rect.style.transformOrigin || '50% 50%';
-          rect.style.transformBox = rect.style.transformBox || 'fill-box';
-        });
-        // Force reflow
-        element.getBoundingClientRect();
-        // Trigger animation in the next frame
-        requestAnimationFrame(() => {
-          rects.forEach((rect) => {
-            rect.style.animation = `growBox ${animationDuration}ms forwards`;
-            rect.style.transform = 'scaleY(1)';
-          });
-        });
-        break;
-      }
-      case 'growCircle': {
-        const circles = element.querySelectorAll('circle');
-        circles.forEach((c) => {
-          c.style.animation = 'none';
-          c.style.transform = 'scale(0)';
-          c.style.transformOrigin = c.style.transformOrigin || '50% 50%';
-          c.style.transformBox = c.style.transformBox || 'fill-box';
-          c.style.opacity = '0';
-        });
-        // Force reflow
-        element.getBoundingClientRect();
-        // Trigger animation in the next frame
-        requestAnimationFrame(() => {
-          circles.forEach((c) => {
-            c.style.animation = `growCircle ${animationDuration}ms forwards`;
-            c.style.transform = 'scale(1)';
-            c.style.opacity = '1';
-          });
-        });
-        break;
-      }
-      case 'growMedian': {
-        const lines = element.querySelectorAll('line');
-        lines.forEach((ln) => {
-          ln.style.animation = 'none';
-          // preserve per-line initial transform (translateY from center)
-          ln.style.transformOrigin = ln.style.transformOrigin || '50% 50%';
-          ln.style.transformBox = ln.style.transformBox || 'fill-box';
-          ln.style.opacity = '0';
-        });
-        // Force reflow
-        element.getBoundingClientRect();
-        requestAnimationFrame(() => {
-          lines.forEach((ln) => {
-            ln.style.animation = `growMedian ${animationDuration}ms forwards`;
-          });
-        });
-        break;
-      }
-      case 'drawLines': {
-        const lines = element.querySelectorAll('line');
-        lines.forEach((ln) => {
-          try {
-            const length = ln.getTotalLength();
-            ln.style.strokeDasharray = length;
-            ln.style.strokeDashoffset = length;
-          } catch (e) {
-            // ignore if element doesn't support getTotalLength
-            console.error('Element does not support getTotalLength:', ln, e);
-          }
-          // reset animation first; start all lines together
-          ln.style.animation = 'none';
-        });
-        // Force reflow
-        element.getBoundingClientRect();
-        requestAnimationFrame(() => {
-          // start the same animation on all lines (no per-line delay)
-          lines.forEach((ln) => {
-            ln.style.animation = `drawLine ${animationDuration}ms forwards`;
-          });
-        });
-        break;
-      }
-      case 'revealArea': {
-        // reveal area by scaling horizontally from left
-        element.style.animation = 'none';
-        element.style.transform = 'scaleX(0)';
-        element.style.transformOrigin =
-          element.style.transformOrigin || '0% 50%';
-        element.style.transformBox = element.style.transformBox || 'fill-box';
-
-        // Force reflow
-        element.getBoundingClientRect();
-        // Trigger animation
-        element.style.animation = `revealArea ${animationDuration}ms forwards`;
-        break;
-      }
-      default:
-        break;
-    }
-  }, [animationDuration, ref, trigger, type]);
+    const stop = startAnimation(element, type, current.duration);
+    current.stop = stop;
+    return () => {
+      stop?.();
+      current.stop = null;
+    };
+  }, [ref, trigger, type]);
 }
 
 export default useAnimation;

@@ -7,10 +7,8 @@ import {
   defaultHeatmapOptions,
 } from '../utilities/defaultOptions';
 import { resolveThresholds } from '../utilities/thresholdUtilities';
-import {
-  toTriggerPart,
-  getColorForThresholdIndex,
-} from '../utilities/heatmapMatrixHelpers';
+import { getAnimationTrigger } from '../utilities/animationTrigger';
+import { getColorForThresholdIndex } from '../utilities/heatmapMatrixHelpers';
 import {
   buildStructuredContourModel,
   buildStructuredGrid,
@@ -42,31 +40,7 @@ function ContourGrid({ seriesIndex = 0, options = {} }) {
   const seriesData = getSeriesData(seriesIndex);
   const { xScale, yScale } = getSeriesScales(seriesIndex);
 
-  const animationTrigger = useMemo(() => {
-    if (!Array.isArray(seriesData) || seriesData.length === 0) return 'empty';
-
-    return seriesData
-      .map((d) => {
-        const xValue = accessors.x?.(d);
-        const yValue = accessors.y?.(d);
-        const value = accessors.valueKey?.(d);
-
-        return [
-          toTriggerPart(xValue),
-          toTriggerPart(yValue),
-          toTriggerPart(value),
-        ].join('|');
-      })
-      .join('||');
-  }, [accessors, seriesData]);
-
   const groupRef = useRef(null);
-
-  useAnimation({
-    type: 'fadeIn',
-    ref: groupRef,
-    trigger: animationTrigger,
-  });
 
   const xIsBand = typeof xScale?.bandwidth === 'function';
   const yIsBand = typeof yScale?.bandwidth === 'function';
@@ -75,6 +49,21 @@ function ContourGrid({ seriesIndex = 0, options = {} }) {
     () => buildStructuredGrid({ seriesData, accessors }),
     [seriesData, accessors],
   );
+
+  useAnimation({
+    type: 'fadeIn',
+    ref: groupRef,
+    trigger: grid
+      ? getAnimationTrigger(
+          grid.rows,
+          ({ xComparable, yComparable, value }) => [
+            xComparable,
+            yComparable,
+            value,
+          ],
+        )
+      : null,
+  });
 
   const thresholds = resolveThresholds(
     finalOptions.thresholds,

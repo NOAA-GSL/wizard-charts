@@ -4,6 +4,7 @@ import { useChartHelpers } from '../hooks/useChartHelpers';
 import useAnimation from '../hooks/useAnimation';
 import { mergeDeep } from '../utilities/dataUtilities';
 import { defaultLineOptions } from '../utilities/defaultOptions';
+import { getAnimationTrigger } from '../utilities/animationTrigger';
 
 function Line({ seriesIndex = 0, options = {} }) {
   const finalOptions = mergeDeep(defaultLineOptions, options);
@@ -14,18 +15,19 @@ function Line({ seriesIndex = 0, options = {} }) {
   const accessors = getAccessors(seriesIndex);
   const seriesData = getSeriesData(seriesIndex);
   const { xScale, yScale } = getSeriesScales(seriesIndex);
-  const lineData = seriesData.filter((d) => {
-    const xValue = accessors.x(d);
-    const yValue = accessors.y(d);
-    return xValue != null && Number.isFinite(Number(yValue));
+  const points = [];
+  seriesData.forEach((d) => {
+    const x = accessors.x(d);
+    const y = accessors.y(d);
+    if (x != null && Number.isFinite(Number(y))) points.push([x, y]);
   });
 
   const pathRef = useRef(null);
 
   useAnimation({
-    type: 'drawLine',
+    type: 'drawResponsiveLine',
     ref: pathRef,
-    trigger: seriesData,
+    trigger: xScale && yScale ? getAnimationTrigger(points) : null,
   });
 
   if (!xScale || !yScale) return null;
@@ -35,8 +37,8 @@ function Line({ seriesIndex = 0, options = {} }) {
       ref={pathRef}
       className={`${className}`}
       d={line()
-        .x((d) => xScale(accessors.x(d)))
-        .y((d) => yScale(accessors.y(d)))(lineData)}
+        .x(([x]) => xScale(x))
+        .y(([, y]) => yScale(y))(points)}
       stroke={stroke}
       strokeWidth={strokeWidth}
       fill={fill}

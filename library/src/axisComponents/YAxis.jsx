@@ -4,12 +4,14 @@ import useAnimation from '../hooks/useAnimation';
 import { mergeDeep } from '../utilities/dataUtilities';
 import { defaultAxisOptions } from '../utilities/defaultOptions';
 import { getTickValueKey } from '../utilities/measurements';
+import { getAnimationTrigger } from '../utilities/animationTrigger';
 import AxisTickLabel from './AxisTickLabel';
 
 function YAxis({ options = {}, axisKey = 'y' }) {
   const ticksGroupRef = useRef(null);
 
-  const { chartValues, xScale, x2Scale, yScale, y2Scale } = useChartHelpers();
+  const { chartValues, computedScales, xScale, x2Scale, yScale, y2Scale } =
+    useChartHelpers();
   const isSecondaryAxis = axisKey === 'y2';
   const xScaleToUse = isSecondaryAxis ? x2Scale || xScale : xScale;
   const yScaleToUse = isSecondaryAxis ? y2Scale || yScale : yScale;
@@ -80,10 +82,14 @@ function YAxis({ options = {}, axisKey = 'y' }) {
     color: tickFontColor,
   };
 
+  const fullDomain = computedScales[axisKey]?.fullDomain;
   useAnimation({
     type: 'fadeIn',
     ref: ticksGroupRef,
-    trigger: chartValues.data,
+    trigger:
+      fullDomain && xScaleToUse && yScaleToUse
+        ? getAnimationTrigger([fullDomain])
+        : null,
   });
 
   // prevent rendering if scales aren't ready yet

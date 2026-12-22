@@ -683,23 +683,15 @@ export const computeScales = (chartValues, axisConfig) => {
 
         domain = [safeMin, safeMax];
       }
-
-      if (domainOverride) {
-        domain = domainOverride;
-      }
     }
     const baseRange = getRange(axisKey, chartValues);
     const resolvedRange = isReversed ? [baseRange[1], baseRange[0]] : baseRange;
-    const scale = getScale(
-      scaleType,
-      domain,
-      resolvedRange,
-      nice && !domainOverride,
-      timeZone,
-    );
+    const scale = getScale(scaleType, domain, resolvedRange, nice, timeZone);
+    const fullDomain = scale.domain();
+    if (domainOverride) scale.domain(domainOverride);
     const finalDomain = scale.domain();
     const range = scale.range();
-    scales[axisKey] = { scale, domain: finalDomain, range };
+    scales[axisKey] = { scale, domain: finalDomain, fullDomain, range };
   });
   return scales;
 };

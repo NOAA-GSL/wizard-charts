@@ -1,6 +1,7 @@
 import { useChartHelpers } from '../hooks/useChartHelpers';
 import { getPlotBoundsFromChartValues } from '../utilities/measurements';
 import HtmlReadout from './HtmlReadout';
+import PointLabels from './PointLabels';
 
 function Readout({ model, options = {}, svgRef, ReadoutComponent }) {
   const { chartValues } = useChartHelpers();
@@ -8,14 +9,20 @@ function Readout({ model, options = {}, svgRef, ReadoutComponent }) {
 
   const { left, right, top, bottom } =
     getPlotBoundsFromChartValues(chartValues);
+  const pointLabelMode = options.presentation === 'pointLabels';
+  const markerRadius = Math.max(1, Number(options.markerRadius) || 4);
   const markers = model.rows
     .flatMap((row) => {
-      const points = row.markerPoints.length
-        ? row.markerPoints
-        : [{ id: 'primary', xPixel: row.xPixel, yPixel: row.yPixel }];
+      const points =
+        pointLabelMode || row.markerPoints.length
+          ? row.markerPoints
+          : [{ id: 'primary', xPixel: row.xPixel, yPixel: row.yPixel }];
       return points.map((point, index) => ({
         ...point,
         id: `${row.seriesIndex}-${point.id ?? index}`,
+        seriesIndex: row.seriesIndex,
+        axisKey: row.axisKeys?.x,
+        order: index,
       }));
     })
     .filter(
@@ -55,7 +62,7 @@ function Readout({ model, options = {}, svgRef, ReadoutComponent }) {
               key={point.id}
               cx={point.xPixel}
               cy={point.yPixel}
-              r={Math.max(1, Number(options.markerRadius) || 4)}
+              r={markerRadius}
               stroke={options.markerStroke || '#ffffff'}
               strokeWidth={Math.max(
                 0.5,
@@ -64,8 +71,16 @@ function Readout({ model, options = {}, svgRef, ReadoutComponent }) {
               fill={options.markerFill || 'none'}
             />
           ))}
+        {pointLabelMode && options.pointLabels?.show !== false && (
+          <PointLabels
+            points={markers}
+            bounds={{ left, right, top, bottom }}
+            options={options.pointLabels}
+            offset={options.showPointMarkers ? markerRadius + 4 : 4}
+          />
+        )}
       </g>
-      {options.showTooltip && (
+      {!pointLabelMode && options.showTooltip && (
         <HtmlReadout
           model={model}
           options={options}

@@ -277,6 +277,7 @@ All column arrays must be the same length.
     },
   },
   readout: {
+    presentation: 'tooltip', // 'tooltip' | 'pointLabels'
     hoverMode: 'local',
     snapTo: 'none', // 'none' | 'nearestPoint' | 'nearestXPoint' | 'nearestYPoint'
     showVerticalLine: true,
@@ -719,24 +720,124 @@ For example, keep a reference curve visible without including it in the readout:
 - `'local'` (default): hover tracking is local to each chart and does not require any wrapper.
 - `'global'`: charts synchronize hover readout events through `HoverPointProvider`.
 
+### Point Labels
+
+Set `readout.presentation: 'pointLabels'` to label samples directly in the SVG
+instead of rendering the default or custom HTML tooltip. The default,
+`'tooltip'`, preserves existing behavior.
+
+By default, each visible, participating series selects its own nearest visible sample by
+horizontal plot distance, with ties resolved in series data order. The guide
+stays at the hovered or pinned x; text and markers are anchored at the actual
+sample positions. This works in local and global mode, including with
+programmatic pins and secondary axes. `snapTo` does not apply to point labels.
+Continuous axes honor `xEligibility`, including the rendered span of a box
+plot. The eligibility tolerance extends a series' endpoints; it does not cap
+distance within its extent. The controller's readout model still exposes each
+row's `sampleX` and sampled data.
+
+Set `series.readoutSamplingMode: 'interpolate'` on a `line`, `circle`, `area`,
+or `areaStacked` series to linearly interpolate at the guide's x on that series'
+axis. This requires a linear or time x-axis and a linear y-axis; other axes
+keep nearest sampling. Exact matches use a source sample. Interpolation only
+uses adjacent rows in source order; it does not extrapolate, bridge missing
+field values, or choose between multiple segments crossing the guide. Discrete
+bars, box plots, and plain area whiskers stay anchored to real samples,
+including the rendered center of each bar or box. A circle label can appear
+between two drawn dots.
+
+```js
+readout: {
+  presentation: 'pointLabels',
+  hoverMode: 'global',
+  pointLabels: {
+    show: true,
+    fields: {
+      value: true,
+      mean: true,
+      median: true,
+      bounds: showBoxOrBandBounds,
+      whiskers: showWhiskers,
+    },
+    font: { fontFamily: 'inherit', fontSize: 12, fontWeight: 400 },
+    styles: { median: { fontWeight: 700 }, whiskers: { fontSize: 10 } },
+    collisionFallback: 'omit',
+    minGap: 2,
+    maxDrift: 24,
+  },
+}
+```
+
+- Scalar `line`, `circle`, and `bar` series label their y values; set
+  `series.readoutRole: 'mean'` for a series that represents an existing mean.
+  `boxPlot`, `area`, and `areaStacked` can label their configured median and
+  bounds. `whiskers` applies only to actual min/max endpoints on box plots
+  and plain areas. Bounds and whiskers default to off; values, means, and
+  medians default to on. Missing or invalid fields are ignored. Cumulative
+  stacked bars, grids, and wind barbs remain supported in tooltip mode only.
+- Point labels reuse readout precision, units, and `valueFormatter`.
+  `series.pointLabelLabels` overrides the displayed prefix by field ID without
+  changing the data key or HTML tooltip. For example, a box plot can use
+  `{ q1: '25%', median: '50%', q3: '75%' }`. Use `min` and `max` overrides
+  only if your whisker data actually represents those labeled percentiles.
+  An empty string hides just the prefix.
+  `pointLabels.font` accepts `fontFamily`, `fontSize`, `fontWeight`, `fontColor`,
+  `haloColor`, and `haloWidth`. `styles` overrides these by role and then by
+  field ID (for example `bounds` and then `p90`). The tooltip-only
+  `boxPlotFields` and `areaFields` lists do not control SVG label visibility.
+- Labels stay beside their own x anchors. Only labels with the same sample x,
+  axis, and rendered x share a column; labels can flip sides near the plot edge.
+  In `'nudge'` mode, labels whose boxes overlap horizontally share vertical
+  spacing across columns and series. Placement follows the plotted y positions,
+  so an interpolated line value can move between box percentiles as you hover
+  without being aligned to the box's x anchor.
+  `pointLabels.collisionFallback` controls vertical collision handling:
+  - `'omit'` (default) tries small vertical nudges, then drops labels that still
+    collide. Values, means, and medians take priority over bounds and whiskers.
+  - `'overlap'` draws labels at their preferred positions, without nudging.
+  - `'nudge'` tries small vertical moves to reduce overlap but does not hide a
+    label just because it still collides.
+  All three omit labels that cannot fit beside their point within the plot.
+  Placement never moves a marker or changes the sampled data.
+- `pointLabels.minGap` (default `2`) is the desired vertical gap between measured
+  label boxes, including their halos. `0` lets those boxes touch. This does not
+  pull already-spaced labels closer together. `pointLabels.maxDrift` (default
+  `24`) caps how far a label can move vertically from its normal in-bounds
+  position. Both use SVG pixels. `'nudge'` can use tighter gaps or leave some
+  overlap when the requested spacing does not fit within the plot and drift
+  budget. `'overlap'` ignores both settings.
+- `pointLabels.show: false` hides only the text. Field switches hide
+  the corresponding labels and readout markers. `showVerticalLine` and
+  `showPointMarkers` remain independent. `showTooltip` controls only the HTML
+  tooltip and has no effect in point-label mode.
+
+The **Point Labels** demo includes different valid-time cadences, field
+switches, an interpolation toggle, linked charts, and a narrow preset for
+comparing collision policies, gap, and drift.
+
+### Tooltip Point Snapping
+
 `options.readout.snapTo` controls readout point selection and positioning:
 
 - `'none'` (default): retain existing per-series sampling and rows. The title,
   vertical guide, and tooltip anchor follow the pointer's x/y position. This does
   not enable interpolation; each plot retains its existing sampling behavior.
 - `'nearestPoint'`: select the closest point by Euclidean distance in plot pixels.
-- `'nearestXPoint'`: select the closest point by horizontal distance in plot
-  pixels, ignoring pointer y-position.
+- `'nearestXPoint'`: snap to the closest point by horizontal distance in plot
+  pixels, ignoring pointer y-position. Show one row and point marker per
+  participating series with a visible point at that exact x-value on the same
+  x-axis (`x` or `x2`). Dates match by timestamp. If a series has multiple
+  visible points at that x-value, use the first in source-data order.
 - `'nearestYPoint'`: select the closest point by vertical distance in plot
   pixels, ignoring pointer x-position.
 - Omitting the option or providing an unrecognized value behaves as `'none'`.
-- All three snap modes select one visible source point across participating
-  `line` and `circle` series. Only that point's series appears in the readout.
-  The title uses its actual x-value and mapped x-axis, and the vertical guide,
-  marker, and tooltip anchor snap to the point, even when snapping by y.
-- Exact ties on the active distance use series order, then source-data order.
-  For example, with `'nearestXPoint'`, moving vertically won't change which
-  point wins among duplicate x-values while the pointer stays inside the plot.
+- All three snap modes anchor to one visible source point across participating
+  `line` and `circle` series. The title uses its actual x-value and mapped
+  x-axis, and the vertical guide and tooltip anchor snap to that point.
+  `'nearestPoint'` and `'nearestYPoint'` show only the anchor point's series.
+- Exact ties when choosing the anchor use series order, then source-data order.
+  For `'nearestXPoint'`, being equally close to two distinct x-values does not
+  include both: only points at the winning x-value appear.
 - Only valid points within the current inner plot bounds can be selected,
   including while zoomed. Hidden series and `showInReadout: false` are excluded.
   Other plot types do not participate in point snapping.
@@ -749,7 +850,8 @@ For example, keep a reference curve visible without including it in the readout:
   select the same x-value. Snapped positions are not republished to other charts.
 - `showTooltip`, `showVerticalLine`, and `showPointMarkers` remain independent.
 
-For example, pick a point based only on the pointer's x-position:
+For example, compare series at a shared x-value based only on the pointer's
+x-position:
 
 ```js
 readout: { snapTo: 'nearestXPoint' }
@@ -1173,6 +1275,12 @@ Each row contains:
 Axis-only snapping changes point selection, not the row's `distancePx`, which
 still measures the full point-to-pointer distance in plot pixels.
 
+In point-label mode, marker points also carry `fieldKey`, `role`, formatted
+`text`, `sampleX`, and `sampling`. These are anchored at the sample and do not
+include text displacement from collision handling. An interpolated row has no
+source `datum` or `dataIndex`; its individual markers can report a different
+sample x and sampling mode when the row also includes discrete area whiskers.
+
 Consumers may ignore all formatted fields and use `values`, `entries`, or `datum`
 to build their own presentation. The public model is separate from debug payloads.
 
@@ -1226,6 +1334,11 @@ When `readout.debug` is enabled, debug payloads include hover coordinates plus n
 ## Series Configuration
 
 Each entry in `options.series` renders one plot layer.
+
+Lines animate when first added to the chart or when their ordered x/y values
+change. Resizing, zooming, or adding another series can reposition existing
+lines without replaying them. If you insert or reorder series, give them stable
+`id` values so each line keeps its identity.
 
 ### Common Series Options
 
@@ -2246,4 +2359,9 @@ const options = {
 - `bar` and `boxPlot` `paddingFactor` values are clamped to `0-1`; out-of-range values emit a `console.warn` message.
 - Plot layers are not globally clipped by default. Set `options.clipToChartArea: true` for containment; zoomed views always enforce clipping. Animation and heatmap/contour-specific clips remain independent.
 - Supported axis keys are `x`, `y`, `x2`, and `y2`; unknown keys are ignored.
-- Set `animationDuration: 0` to disable animation.
+- Plots animate on first draw and when their plotted values change, not when
+  their styling, chart size, or zoom window changes. Axes animate independently
+  when their full, unzoomed domain changes (including configured bounds and
+  `nice`). Zooming, panning, or resetting zoom does not replay axis animations.
+- Set `animationDuration: 0` to disable animation. Other duration changes take
+  effect the next time an animation starts.

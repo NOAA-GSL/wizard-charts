@@ -1,9 +1,9 @@
-import { useMemo, useRef } from 'react';
+import { useRef } from 'react';
 import { useChartHelpers } from '../hooks/useChartHelpers';
 import useAnimation from '../hooks/useAnimation';
 import { mergeDeep } from '../utilities/dataUtilities';
 import { defaultWindBarbsOptions } from '../utilities/defaultOptions';
-import { toTriggerPart } from '../utilities/heatmapMatrixHelpers';
+import { getAnimationTrigger } from '../utilities/animationTrigger';
 import { buildWindBarbElements } from '../utilities/windBarbPaths';
 
 /**
@@ -81,32 +81,22 @@ function WindBarbs({ seriesIndex = 0, options = {} }) {
   const seriesData = getSeriesData(seriesIndex);
   const { xScale, yScale } = getSeriesScales(seriesIndex);
 
-  const animationTrigger = useMemo(() => {
-    if (!Array.isArray(seriesData) || seriesData.length === 0) return 'empty';
-
-    return seriesData
-      .map((d) => {
-        const xValue = accessors.x?.(d);
-        const yValue = accessors.y?.(d);
-        const speed = accessors.speedKey?.(d);
-        const direction = accessors.directionKey?.(d);
-
-        return [
-          toTriggerPart(xValue),
-          toTriggerPart(yValue),
-          toTriggerPart(speed),
-          toTriggerPart(direction),
-        ].join('|');
-      })
-      .join('||');
-  }, [accessors, seriesData]);
-
   const groupRef = useRef(null);
 
   useAnimation({
     type: 'fadeIn',
     ref: groupRef,
-    trigger: animationTrigger,
+    trigger: getAnimationTrigger(seriesData, (datum) => {
+      const x = accessors.x(datum);
+      const y = accessors.y(datum);
+      if (x == null || y == null) return;
+      return [
+        x,
+        y,
+        accessors.speedKey?.(datum),
+        accessors.directionKey?.(datum),
+      ];
+    }),
   });
 
   if (!xScale || !yScale) return null;

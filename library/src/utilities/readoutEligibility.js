@@ -30,7 +30,11 @@ export function resolveMissingSeriesMode(readoutOptions = {}) {
   return readoutOptions?.missingSeries === 'omit' ? 'omit' : 'placeholder';
 }
 
-export function getSeriesXExtent({ accessors, seriesData }) {
+export function getSeriesXExtent({
+  accessors,
+  seriesData,
+  ignoreMissingX = false,
+}) {
   let min = Infinity;
   let max = -Infinity;
   let minRaw = null;
@@ -38,6 +42,11 @@ export function getSeriesXExtent({ accessors, seriesData }) {
 
   seriesData.forEach((datum) => {
     const raw = accessors.x?.(datum);
+    if (
+      ignoreMissingX &&
+      (raw == null || (typeof raw === 'string' && raw.trim() === ''))
+    )
+      return;
     const comparable = toComparable(raw);
     if (comparable == null) return;
 

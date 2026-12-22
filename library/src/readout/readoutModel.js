@@ -1,10 +1,40 @@
 import {
+  formatReadoutEntryValue,
   formatReadoutXValue,
   formatSeriesReadoutText,
   getPointSnapDistanceKey,
   resolveSeriesReadoutDetailLines,
   resolveSeriesReadoutEntries,
 } from '../utilities/readoutHelpers.js';
+import { defaultOptions } from '../utilities/defaultOptions.js';
+
+function getPointLabelMarkers(summary, options, series) {
+  const defaultFields = defaultOptions.readout.pointLabels.fields;
+  return (summary.pointLabelAnchors ?? [])
+    .filter(
+      ({ role }) => options.pointLabels?.fields?.[role] ?? defaultFields[role],
+    )
+    .map((entry) => {
+      const override = series.pointLabelLabels?.[entry.key];
+      const label = typeof override === 'string' ? override : entry.label;
+      const valueText = formatReadoutEntryValue(
+        summary,
+        { ...entry, label },
+        label ? 'detail' : 'row',
+        options,
+      );
+      return {
+        id: entry.id,
+        xPixel: entry.xPixel,
+        yPixel: entry.yPixel,
+        fieldKey: entry.key,
+        role: entry.role,
+        text: label ? `${label}: ${valueText}` : valueText,
+        sampleX: entry.sampleX ?? summary.sampleX ?? summary.values?.x,
+        sampling: entry.sampling ?? summary.sampling ?? 'nearest',
+      };
+    });
+}
 
 export function buildReadoutModel({
   hoverEvent,
@@ -17,36 +47,41 @@ export function buildReadoutModel({
   if (!hoverEvent || !readoutData?.isInsidePlot) return null;
 
   const summaries = readoutData.nearest?.bySeries || [];
-  const snapDistanceKey = getPointSnapDistanceKey(options.snapTo);
-  const nearestPoint = snapDistanceKey
-    ? summaries.reduce((nearest, summary) => {
-        if (
-          (summary.seriesType !== 'line' && summary.seriesType !== 'circle') ||
-          (summary.status && summary.status !== 'available') ||
-          summary.dataIndex == null ||
-          summary.values?.x == null ||
-          !Number.isFinite(summary[snapDistanceKey]) ||
-          !Number.isFinite(summary.xPixel) ||
-          !Number.isFinite(summary.yPixel)
-        ) {
-          return nearest;
-        }
-        return !nearest || summary[snapDistanceKey] < nearest[snapDistanceKey]
-          ? summary
-          : nearest;
-      }, null)
-    : null;
-  const selectedSummaries = snapDistanceKey
-    ? nearestPoint
-      ? [nearestPoint]
-      : []
-    : summaries;
+  const pointLabelMode = options.presentation === 'pointLabels';
+  const snapDistanceKey = pointLabelMode
+    ? null
+    : getPointSnapDistanceKey(options.snapTo);
+  let selectedSummaries = summaries;
+  let nearestPoint = null;
+  if (snapDistanceKey === 'xDistancePx') {
+    selectedSummaries = readoutData.nearest?.atSnappedX ?? [];
+    nearestPoint = selectedSummaries[0] ?? null;
+  } else if (snapDistanceKey) {
+    nearestPoint = summaries.reduce((nearest, summary) => {
+      if (
+        (summary.seriesType !== 'line' && summary.seriesType !== 'circle') ||
+        (summary.status && summary.status !== 'available') ||
+        summary.dataIndex == null ||
+        summary.values?.x == null ||
+        !Number.isFinite(summary[snapDistanceKey]) ||
+        !Number.isFinite(summary.xPixel) ||
+        !Number.isFinite(summary.yPixel)
+      ) {
+        return nearest;
+      }
+      return !nearest || summary[snapDistanceKey] < nearest[snapDistanceKey]
+        ? summary
+        : nearest;
+    }, null);
+    selectedSummaries = nearestPoint ? [nearestPoint] : [];
+  }
 
   const rows = selectedSummaries.map((summary) => {
     const config = series[summary.seriesIndex] || {};
     const status = summary.status || 'available';
     const isAvailable = status === 'available';
     const isInterpolated =
+      (isAvailable && pointLabelMode && summary.sampling === 'interpolate') ||
       (isAvailable && summary.seriesType === 'heatmap') ||
       (isAvailable &&
         summary.seriesType === 'contourGrid' &&
@@ -81,7 +116,11 @@ export function buildReadoutModel({
       sampleX: summary.sampleX ?? summary.values?.x ?? null,
       xPixel: summary.xPixel,
       yPixel: summary.yPixel,
-      markerPoints: isAvailable ? summary.markerPoints || [] : [],
+      markerPoints: !isAvailable
+        ? []
+        : pointLabelMode
+          ? getPointLabelMarkers(summary, options, config)
+          : summary.markerPoints || [],
     };
   });
 

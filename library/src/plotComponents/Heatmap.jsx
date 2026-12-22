@@ -5,8 +5,8 @@ import { mergeDeep } from '../utilities/dataUtilities';
 import { defaultHeatmapOptions } from '../utilities/defaultOptions';
 import { buildContourModel } from '../utilities/marchingSquares';
 import { resolveThresholds } from '../utilities/thresholdUtilities';
+import { getAnimationTrigger } from '../utilities/animationTrigger';
 import {
-  toTriggerPart,
   getColorForThresholdIndex,
   buildPreparedHeatmapPoints,
 } from '../utilities/heatmapMatrixHelpers';
@@ -36,32 +36,7 @@ function Heatmap({ seriesIndex = 0, options = {} }) {
   const seriesData = getSeriesData(seriesIndex);
   const { xScale, yScale } = getSeriesScales(seriesIndex);
 
-  // Keep fade animation tied to series content changes, not hover motion.
-  const animationTrigger = useMemo(() => {
-    if (!Array.isArray(seriesData) || seriesData.length === 0) return 'empty';
-
-    return seriesData
-      .map((d) => {
-        const xValue = accessors.x?.(d);
-        const yValue = accessors.y?.(d);
-        const value = accessors.valueKey?.(d);
-
-        return [
-          toTriggerPart(xValue),
-          toTriggerPart(yValue),
-          toTriggerPart(value),
-        ].join('|');
-      })
-      .join('||');
-  }, [accessors, seriesData]);
-
   const groupRef = useRef(null);
-
-  useAnimation({
-    type: 'fadeIn',
-    ref: groupRef,
-    trigger: animationTrigger,
-  });
 
   const xIsBand = typeof xScale?.bandwidth === 'function';
   const yIsBand = typeof yScale?.bandwidth === 'function';
@@ -69,6 +44,16 @@ function Heatmap({ seriesIndex = 0, options = {} }) {
   const preparedPoints = useMemo(() => {
     return buildPreparedHeatmapPoints(seriesData, accessors, xScale, yScale);
   }, [accessors, seriesData, xScale, yScale]);
+
+  useAnimation({
+    type: 'fadeIn',
+    ref: groupRef,
+    trigger: getAnimationTrigger(preparedPoints, ({ x, y, value }) => [
+      x,
+      y,
+      value,
+    ]),
+  });
 
   const thresholds = resolveThresholds(
     finalOptions.thresholds,
