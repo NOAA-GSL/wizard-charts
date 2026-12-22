@@ -134,7 +134,7 @@ function ForecastChart({
       <div style={{ maxWidth: narrow ? 225 : undefined }}>
         <ChartContainer
           controller={controller}
-          height={narrow ? 98 : 260}
+          height={narrow ? 98 : 400}
           margin={{ left: 36, right: 12, top: 8, bottom: 32 }}
           options={{
             animationDuration: 0,
